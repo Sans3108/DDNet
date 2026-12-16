@@ -171,7 +171,7 @@ export class Info {
         c.icon.servers = c.id === 'ddnet' ? this.#rawData.servers : this.#rawData['servers-kog'];
       }
 
-      return new Community(c as unknown as ConstructorParameters<typeof Community>[0]);
+      return new Community(c);
     });
 
     this.communityIconsDownloadUrl = this.#rawData['community-icons-download-url'];

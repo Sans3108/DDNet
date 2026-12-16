@@ -81,7 +81,7 @@ export class Community {
     icon: {
       sha256: string;
       url: string;
-      servers: _Info_Servers[];
+      servers?: _Info_Servers[];
     };
     contact_urls: string[];
   }) {
@@ -92,7 +92,7 @@ export class Community {
       sha256: data.icon.sha256,
       url: data.icon.url
     };
-    this.serverLocations = data.icon.servers.map(s => new CommunityServerLocation(s));
+    this.serverLocations = (data.icon.servers ?? []).map(s => new CommunityServerLocation(s));
   }
 
   /**

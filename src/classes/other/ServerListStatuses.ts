@@ -105,11 +105,11 @@ export class ServerListStatuses {
   public async refresh(): Promise<this> {
     const data = await ServerListStatuses.makeRequest();
 
-    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh releases`, data);
+    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh server statuses`, data);
 
     const parsed = ServerListStatuses.parseObject(data);
 
-    if (!parsed.success) throw new DDNetError(`Failed to refresh releases`, parsed.error);
+    if (!parsed.success) throw new DDNetError(`Failed to refresh server statuses`, parsed.error);
 
     return this.populate(parsed.data);
   }
