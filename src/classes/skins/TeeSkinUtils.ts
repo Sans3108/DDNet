@@ -293,8 +293,9 @@ export async function renderTee(
     });
   }
 
-  if (renderOpts?.eyeVariant === TeeSkinEyeVariant.dead) {
-    renderOpts.eyeVariant = TeeSkinEyeVariant.normal;
+  const skin7Opts: Omit<TeeSkinRenderOptions, 'customColors'> = { ...renderOpts };
+  if (skin7Opts.eyeVariant === TeeSkinEyeVariant.dead) {
+    skin7Opts.eyeVariant = TeeSkinEyeVariant.normal;
   }
 
   return await new TeeSkin7({
@@ -304,7 +305,7 @@ export async function renderTee(
     feet: !assertSkinPart('feet', skinData.feet?.name) ? undefined : skinData.feet.name,
     marking: !assertSkinPart('marking', skinData.marking?.name) ? undefined : skinData.marking.name
   }).render({
-    ...(renderOpts as Omit<TeeSkinRenderOptions, 'eyeVariant' | 'customColors'> & { eyeVariant?: Exclude<TeeSkinEyeVariant, TeeSkinEyeVariant.dead> }),
+    ...(skin7Opts as Omit<TeeSkinRenderOptions, 'eyeVariant' | 'customColors'> & { eyeVariant?: Exclude<TeeSkinEyeVariant, TeeSkinEyeVariant.dead> }),
     customColors: {
       bodyTWcode: skinData.body?.color,
       markingTWcode: skinData.marking?.color,

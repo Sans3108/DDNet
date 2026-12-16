@@ -13,7 +13,9 @@ import { DDNetError } from './util.js';
 import { renderTee, TeeSkinRenderOptions } from './classes/skins/TeeSkinUtils.js';
 
 /**
- * Zod schema for raw master server info data as reported by "official" DDRace servers.
+ * Zod schema for DDRace-style master server info data. The shape is shared by
+ * official and community DDraceNetwork servers; `game_type` is intentionally not
+ * restricted so shape-compatible community servers are included.
  *
  * @see
  * [server.cpp](https://github.com/ddnet/ddnet/blob/master/src/engine/server/server.cpp#L2654-L2763)
@@ -27,13 +29,13 @@ export const _Schema_MasterSrv_Info_DDRace = z.object({
   name: z.string(),
   map: z.object({
     name: z.string(),
-    sha256: z.string(),
-    size: z.number(),
+    sha256: z.string().optional(),
+    size: z.number().optional(),
     url: z.string().optional()
   }),
   version: z.string(),
-  client_score_kind: z.union([z.literal('points'), z.literal('time')]),
-  requires_login: z.boolean(),
+  client_score_kind: z.union([z.literal('points'), z.literal('time')]).optional(),
+  requires_login: z.boolean().optional(),
   flags: z.array(z.string()).optional(),
   clients: z.array(
     z.object({
@@ -42,44 +44,43 @@ export const _Schema_MasterSrv_Info_DDRace = z.object({
       country: z.number(),
       score: z.number(),
       is_player: z.boolean(),
-      skin: z.union([
-        z.object({
-          name: z.string()
-        }),
-        z.object({
-          name: z.string(),
-          color_body: z.number(),
-          color_feet: z.number()
-        }),
-        z.object({
-          body: z.object({
+      skin: z
+        .union([
+          z.object({
             name: z.string(),
-            color: z.number().optional()
+            color_body: z.number().optional(),
+            color_feet: z.number().optional()
           }),
-          marking: z.object({
-            name: z.string(),
-            color: z.number().optional()
-          }),
-          decoration: z.object({
-            name: z.string(),
-            color: z.number().optional()
-          }),
-          hands: z.object({
-            name: z.string(),
-            color: z.number().optional()
-          }),
-          feet: z.object({
-            name: z.string(),
-            color: z.number().optional()
-          }),
-          eyes: z.object({
-            name: z.string(),
-            color: z.number().optional()
+          z.object({
+            body: z.object({
+              name: z.string(),
+              color: z.number().optional()
+            }),
+            marking: z.object({
+              name: z.string(),
+              color: z.number().optional()
+            }),
+            decoration: z.object({
+              name: z.string(),
+              color: z.number().optional()
+            }),
+            hands: z.object({
+              name: z.string(),
+              color: z.number().optional()
+            }),
+            feet: z.object({
+              name: z.string(),
+              color: z.number().optional()
+            }),
+            eyes: z.object({
+              name: z.string(),
+              color: z.number().optional()
+            })
           })
-        })
-      ]),
-      afk: z.boolean(),
-      team: z.number()
+        ])
+        .optional(),
+      afk: z.boolean().optional(),
+      team: z.number().optional()
     })
   )
 });
@@ -90,7 +91,7 @@ export const _Schema_MasterSrv_Info_DDRace = z.object({
 export type MasterSrv_Info_DDRace = z.infer<typeof _Schema_MasterSrv_Info_DDRace>;
 
 /**
- * Helper function to distinguish between "official" server info data and others.
+ * Helper function to distinguish DDRace-style server info data from other master server info shapes.
  */
 export function isMasterServerInfoData(
   /**
@@ -227,39 +228,29 @@ export async function findPlayer(
    */
   kind: 'name' | 'clan' = 'name'
 ): Promise<MasterSrvFoundPlayer[] | null> {
-  const serverList = (await getMasterSrvData()).servers
-    .map(srv => {
-      if (!isMasterServerInfoData(srv.info)) return null;
+  const foundPlayers: MasterSrvFoundPlayer[] = [];
 
-      return {
-        name: srv.info.name,
-        addresses: srv.addresses,
-        clients: srv.info.clients,
-        self: srv
-      };
-    })
-    .filter(srv => srv !== null);
+  for (const srv of (await getMasterSrvData()).servers) {
+    if (!isMasterServerInfoData(srv.info)) continue;
 
-  const foundPlayerServers = serverList.filter(srv => {
-    return srv.clients.some(c => (kind === 'name' ? c.name === value : c.clan === value));
-  });
+    for (const client of srv.info.clients) {
+      const matches = kind === 'name' ? client.name === value : client.clan === value;
+      if (!matches) continue;
 
-  if (foundPlayerServers.length === 0) return null;
+      foundPlayers.push({
+        name: client.name,
+        clan: client.clan,
+        self: client,
+        server: {
+          name: srv.info.name,
+          addresses: srv.addresses,
+          self: srv
+        },
+        toPlayer: async () => await Player.new(client.name),
+        renderSkin: async (renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>) => await renderTee(client.skin, renderOpts)
+      });
+    }
+  }
 
-  return foundPlayerServers.map(srv => {
-    const client = srv.clients.find(c => (kind === 'name' ? c.name === value : c.clan === value))!;
-
-    return {
-      name: client.name,
-      clan: client.clan,
-      self: client,
-      server: {
-        name: srv.name,
-        addresses: srv.addresses,
-        self: srv.self
-      },
-      toPlayer: async () => await Player.new(client.name),
-      renderSkin: async (renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>) => await renderTee(client.skin, renderOpts)
-    };
-  });
+  return foundPlayers.length > 0 ? foundPlayers : null;
 }
