@@ -9,6 +9,82 @@ import { ServerType } from '../players/Servers.js';
 import { Mapper } from './Mapper.js';
 import { MaxFinish } from './MaxFinish.js';
 
+function isServerRegion(value: string): value is ServerRegion {
+  return Object.values<string>(ServerRegion).includes(value);
+}
+
+/**
+ * Decodes a map website slug back into the map name.
+ */
+function deslugifyMapName(slug: string): string {
+  try {
+    return slug.replace(/-(\d+)-/g, (_, code: string) => {
+      const codePoint = Number(code);
+      if (!Number.isInteger(codePoint) || codePoint > 0x10ffff || (codePoint >= 0xd800 && codePoint <= 0xdfff)) {
+        throw new RangeError(`Invalid code point: ${codePoint}`);
+      }
+
+      return String.fromCodePoint(codePoint);
+    });
+  } catch {
+    return slug;
+  }
+}
+
+/**
+ * Resolves a map name, website URL or API URL into the API request URL and
+ * the rank source encoded by that input.
+ */
+function resolveMapRequest(nameOrUrl: string, rankSource?: ServerRegion | null): { url: string; rankSource: ServerRegion | null } {
+  const explicitRankSource = rankSource ?? null;
+
+  if (nameOrUrl.startsWith('https://ddnet.org/maps/')) {
+    const inputUrl = new URL(nameOrUrl);
+
+    if (inputUrl.searchParams.has('json')) {
+      const country = inputUrl.searchParams.get('country')?.toUpperCase();
+      const urlRankSource = country && isServerRegion(country) ? country : null;
+      const effectiveRankSource = explicitRankSource ?? urlRankSource;
+
+      if (effectiveRankSource === urlRankSource) {
+        return { url: nameOrUrl, rankSource: effectiveRankSource };
+      }
+
+      const jsonValue = inputUrl.searchParams.get('json') ?? '';
+      let url = `https://ddnet.org/maps/?json=${encodeURIComponent(jsonValue)}`;
+      if (effectiveRankSource) url += `&country=${effectiveRankSource}`;
+
+      return { url, rankSource: effectiveRankSource };
+    }
+
+    const segments = inputUrl.pathname.split('/').filter(Boolean);
+    if (segments[0] === 'maps' && segments.length >= 2) {
+      const rawSlug = segments[segments.length - 1];
+      let slug = rawSlug;
+      try {
+        slug = decodeURIComponent(rawSlug);
+      } catch {
+        // Keep the raw slug if it is not valid percent-encoding.
+      }
+
+      const mapName = deslugifyMapName(slug);
+      const regionSegment = segments.length >= 3 ? segments[segments.length - 2].toUpperCase() : undefined;
+      const urlRankSource = regionSegment && isServerRegion(regionSegment) ? regionSegment : null;
+      const effectiveRankSource = explicitRankSource ?? urlRankSource;
+
+      let url = `https://ddnet.org/maps/?json=${encodeURIComponent(mapName)}`;
+      if (effectiveRankSource) url += `&country=${effectiveRankSource}`;
+
+      return { url, rankSource: effectiveRankSource };
+    }
+  }
+
+  let url = `https://ddnet.org/maps/?json=${encodeURIComponent(nameOrUrl)}`;
+  if (explicitRankSource) url += `&country=${explicitRankSource}`;
+
+  return { url, rankSource: explicitRankSource };
+}
+
 /**
  * Represents a DDNet map.
  *
@@ -200,7 +276,7 @@ export class Map {
      * The region to pull ranks from. Omit for global ranks.
      *
      * @remarks
-     * Ignored if map url is used instead of map name.
+     * When a map URL is used, its region is inferred automatically unless this option is provided.
      */
     rankSource?: ServerRegion | null,
     /**
@@ -216,7 +292,7 @@ export class Map {
 
     if (!parsed.success) throw parsed.error;
 
-    return new this(parsed.data, rankSource ?? null);
+    return new this(parsed.data, response.rankSource);
   }
 
   /**
@@ -247,25 +323,21 @@ export class Map {
      * The region to pull ranks from. Omit for global ranks.
      *
      * @remarks
-     * Ignored if map url is used instead of map name.
+     * When a map URL is used, its region is inferred automatically unless this option is provided.
      */
     rankSource?: ServerRegion | null,
     /**
      * Wether to bypass the cache.
      */
     force = false
-  ): Promise<{ data: object; fromCache: boolean } | DDNetError> {
-    let url = nameOrUrl.startsWith('https://ddnet.org/maps/') ? nameOrUrl : `https://ddnet.org/maps/?json=${encodeURIComponent(nameOrUrl)}`;
-
-    if (rankSource && nameOrUrl !== url) {
-      url += `&country=${rankSource}`;
-    }
+  ): Promise<{ data: object; fromCache: boolean; rankSource: ServerRegion | null } | DDNetError> {
+    const { url, rankSource: effectiveRankSource } = resolveMapRequest(nameOrUrl, rankSource);
 
     if (!force) {
       if (await this.cache.has(url)) {
         const data = await this.cache.get(url);
 
-        if (data) return { data, fromCache: true };
+        if (data) return { data, fromCache: true, rankSource: effectiveRankSource };
       }
     }
 
@@ -279,7 +351,7 @@ export class Map {
 
     await this.cache.set(url, data);
 
-    return { data, fromCache: false };
+    return { data, fromCache: false, rankSource: effectiveRankSource };
   }
 
   /**
@@ -373,7 +445,7 @@ export class Map {
 
     if (!parsed.success) throw new DDNetError(`Failed to refresh ${this}`, parsed.error);
 
-    return this.populate(parsed.data, this.rankSource);
+    return this.populate(parsed.data, data.rankSource);
   }
 
   /**

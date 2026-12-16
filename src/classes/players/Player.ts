@@ -15,6 +15,31 @@ import { ServerStats } from './ServerStats.js';
 import { Servers, ServerType } from './Servers.js';
 
 /**
+ * Converts a player name, website URL or API URL into the API request URL.
+ */
+function getPlayerRequestUrl(nameOrUrl: string): string {
+  if (nameOrUrl.startsWith('https://ddnet.org/players/')) {
+    const inputUrl = new URL(nameOrUrl);
+
+    if (inputUrl.searchParams.has('json2')) return nameOrUrl;
+
+    const playerPath = inputUrl.pathname.slice('/players/'.length).replace(/\/+$/, '');
+    if (playerPath.length > 0) {
+      let name = playerPath;
+      try {
+        name = decodeURIComponent(playerPath);
+      } catch {
+        // Keep the raw path segment if it is not valid percent-encoding.
+      }
+
+      return `https://ddnet.org/players/?json2=${encodeURIComponent(name)}`;
+    }
+  }
+
+  return `https://ddnet.org/players/?json2=${encodeURIComponent(nameOrUrl)}`;
+}
+
+/**
  * Represents a DDNet player.
  *
  * @example
@@ -180,7 +205,7 @@ export class Player {
      */
     force = false
   ): Promise<{ data: object; fromCache: boolean } | DDNetError> {
-    const url = nameOrUrl.startsWith('https://ddnet.org/players/') ? nameOrUrl : `https://ddnet.org/players/?json2=${encodeURIComponent(nameOrUrl)}`;
+    const url = getPlayerRequestUrl(nameOrUrl);
 
     if (!force) {
       if (await this.cache.has(url)) {
