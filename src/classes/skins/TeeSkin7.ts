@@ -108,7 +108,7 @@ export class TeeSkin7 {
   /**
    * 0.7 Tee Skin part responses cache. (48h default TTL)
    */
-  private static cache = new CacheManager<ArrayBuffer>('teeParts7-cache', 48 * 60 * 60 * 1000); // 48h ttl
+  private static cache = new CacheManager<Buffer>('teeParts7-cache', 48 * 60 * 60 * 1000); // 48h ttl
 
   /**
    * Sets the TTL (Time-To-Live) for objects in cache.
@@ -224,39 +224,36 @@ export class TeeSkin7 {
       markingAsset
     ]);
 
-    // Blink emote
-    if (opts.eyeVariant === TeeSkinEyeVariant.blink) {
-      selectedEyes = await sharp(selectedEyes)
-        .resize(selectedEyesRegion.width, Math.round(selectedEyesRegion.height * 0.45))
-        .toBuffer();
-    }
+    // Scale eyes to the dimensions used by the 0.7 client. Blinking squashes
+    // the eye texture vertically instead of cropping it.
+    const bodySize = spriteRegions.body.shadow.width;
+    const eyeWidth = Math.round(bodySize * 0.6);
+    const eyeHeight = Math.round(bodySize * (opts.eyeVariant === TeeSkinEyeVariant.blink ? 0.075 : 0.3));
+    selectedEyes = await sharp(selectedEyes).resize(eyeWidth, eyeHeight, { fit: 'fill' }).toBuffer();
 
     // Coloring
     [decorationShadow, decorationColorable, bodyColorable, marking, selectedEyes, footColorable] = await Promise.all([
-      opts.customColors.decorationTWcode && decorationShadow ? (await tint(decorationShadow, Color.from(opts.customColors.decorationTWcode).to('hsla'), true)).data
+      opts.customColors.decorationTWcode !== null && decorationShadow ? (await tint(decorationShadow, Color.from(opts.customColors.decorationTWcode).to('hsla'), true)).data
       : decorationShadow ? decorationShadow
       : null,
-      opts.customColors.decorationTWcode && decorationColorable ? (await tint(decorationColorable, Color.from(opts.customColors.decorationTWcode).to('hsla'), true)).data
+      opts.customColors.decorationTWcode !== null && decorationColorable ? (await tint(decorationColorable, Color.from(opts.customColors.decorationTWcode).to('hsla'), true)).data
       : decorationColorable ? decorationColorable
       : null,
-      opts.customColors.bodyTWcode ? (await tint(bodyColorable, Color.from(opts.customColors.bodyTWcode).to('hsla'), true)).data : bodyColorable,
-      opts.customColors.markingTWcode && marking ? (await tint(marking, Color.from(opts.customColors.markingTWcode).to('hsla'), true, true)).data
+      opts.customColors.bodyTWcode !== null ? (await tint(bodyColorable, Color.from(opts.customColors.bodyTWcode).to('hsla'), true)).data : bodyColorable,
+      opts.customColors.markingTWcode !== null && marking ? (await tint(marking, Color.from(opts.customColors.markingTWcode).to('hsla'), true, true)).data
       : marking ? marking
       : null,
-      opts.customColors.eyesTWcode ? (await tint(selectedEyes, Color.from(opts.customColors.eyesTWcode).to('hsla'), true)).data : selectedEyes,
-      opts.customColors.feetTWcode ? (await tint(footColorable, Color.from(opts.customColors.feetTWcode).to('hsla'), true)).data : footColorable
+      opts.customColors.eyesTWcode !== null ? (await tint(selectedEyes, Color.from(opts.customColors.eyesTWcode).to('hsla'), true)).data : selectedEyes,
+      opts.customColors.feetTWcode !== null ? (await tint(footColorable, Color.from(opts.customColors.feetTWcode).to('hsla'), true)).data : footColorable
     ]);
 
     // Part sizes
     // bodyShadow, bodyColorable, bodyAccent, bodyOutline 128x128
     // footShadow, footColorable 64x64
-    // selectedEyes 64x32
+    // selectedEyes eyeWidth x eyeHeight
     // decorationShadow, decorationColorable, marking 128x128
 
-    const bodySize = spriteRegions.body.shadow.width;
     const footSize = spriteRegions.foot.shadow.width;
-    const eyeHeight = opts.eyeVariant === TeeSkinEyeVariant.blink ? Math.round(selectedEyesRegion.height * 0.45) : selectedEyesRegion.height;
-    const eyeWidth = selectedEyesRegion.width;
     const canvasSize = bodySize * 1.2; // Slight margin of empty space around the tee
 
     const centerOffset = (4 / 64) * bodySize;
@@ -306,7 +303,7 @@ export class TeeSkin7 {
       .png()
       .toBuffer();
 
-    if (opts.size !== 128) output = await sharp(output).resize(opts.size, opts.size).png().toBuffer();
+    if (opts.size !== Math.round(canvasSize)) output = await sharp(output).resize(opts.size, opts.size).png().toBuffer();
 
     if (opts.saveFilePath) writeFileSync(opts.saveFilePath, output);
 
@@ -354,7 +351,7 @@ export class TeeSkin7 {
 
     const buf = Buffer.from(response.data);
 
-    await this.cache.set(assetUrl, response.data);
+    await this.cache.set(assetUrl, buf);
 
     return buf;
   }

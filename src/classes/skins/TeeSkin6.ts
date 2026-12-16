@@ -47,7 +47,7 @@ export class TeeSkin6 {
   /**
    * 0.6 Tee Skin file responses cache. (48h default TTL)
    */
-  private static cache = new CacheManager<ArrayBuffer>('teeSkins6-cache', 48 * 60 * 60 * 1000); // 48h ttl
+  private static cache = new CacheManager<Buffer>('teeSkins6-cache', 48 * 60 * 60 * 1000); // 48h ttl
 
   /**
    * Sets the TTL (Time-To-Live) for objects in cache.
@@ -140,7 +140,7 @@ export class TeeSkin6 {
 
     const buf = Buffer.from(response.data);
 
-    await TeeSkin6.cache.set(url, response.data);
+    await TeeSkin6.cache.set(url, buf);
 
     this.ogFileBuf = buf;
   }
