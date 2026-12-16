@@ -6,10 +6,11 @@ name: Publish to npm
 
 on:
   release:
-    types: [created]
+    types: [published]
 
 jobs:
   publish:
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,7 +25,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
-          node-version-file: 'package.json'
+          # Trusted publishing requires Node >= 22.14 and npm >= 11.5.1.
+          node-version: '24'
           registry-url: https://registry.npmjs.org/
           cache: pnpm
 
