@@ -256,6 +256,8 @@ It's not really wise to mess with the cache, but there's a couple things you can
 
 For building this package yourself you will need the latest LTS version of Node.JS, and some knowledge of typescript. Package manager choice should not matter, but for smooth operations I recommend `pnpm`.
 
+The pinned `pnpm@10.33.0` used by the build scripts and CI requires Node.js 22.13 or newer (CI tests Node 22 and 24).
+
 First, clone the repository and navigate to it:
 
 ```

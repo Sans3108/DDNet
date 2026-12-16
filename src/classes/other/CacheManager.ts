@@ -17,7 +17,7 @@ export class CacheManager<T> {
    *
    * Changing this value does not affect old objects.
    *
-   * @default 7200000 // 2 hours
+   * @default 14400000 // 4 hours
    */
   private ttl: number;
 
@@ -37,13 +37,18 @@ export class CacheManager<T> {
     /**
      * The TTL (Time-To-Live) for objects in cache.
      *
-     * @default 7200000 // 2 hours
+     * @default 14400000 // 4 hours
      */
     ttl?: number
   ) {
     this.store = new Keyv<T>({ namespace, store: new KeyvSqlite({ uri: 'sqlite://ddnet_cache.sqlite' }) });
 
     this.ttl = ttl ?? CacheManager.defaultTTL;
+
+    // Bind these methods so they can be safely exposed as detached callbacks
+    // on the owning classes (e.g. `Player.clearCache`, `Player.setTTL`).
+    this.setTTL = this.setTTL.bind(this);
+    this.clearCache = this.clearCache.bind(this);
   }
 
   /**
@@ -83,7 +88,9 @@ export class CacheManager<T> {
      */
     key: string
   ): Promise<boolean> {
-    return await this.store.has(key);
+    // Keyv's SQLite store only deletes expired rows lazily, so store.has()
+    // reports expired entries as present until they are read.
+    return (await this.get(key)) !== undefined;
   }
 
   /**

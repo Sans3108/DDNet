@@ -11,11 +11,12 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "pnpm cleanup && tsc --project tsconfig.json",
+    "build": "rimraf dist && tsc --project tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
     "typedoc": "typedoc",
     "cleanup": "rimraf dist",
     "prettier": "prettier . --write",
-    "dev": "pnpm build && node --enable-source-maps dist/DDNet.js"
+    "dev": "npm run build && node --enable-source-maps dist/DDNet.js"
   },
   "keywords": [
     "ddnet",
