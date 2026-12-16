@@ -1,3 +1,4 @@
+import { playerWebsiteUrl } from '../../internal/endpoints.js';
 import { Player } from './Player.js';
 
 /**
@@ -24,7 +25,7 @@ export class Partner {
    */
   constructor(data: { name: string; finishCount: number }) {
     this.name = data.name;
-    this.url = `https://ddnet.org/players/${encodeURIComponent(this.name)}`;
+    this.url = playerWebsiteUrl(this.name);
     this.finishCount = data.finishCount;
   }
 

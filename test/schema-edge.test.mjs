@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import axios from 'axios';
-import { importDDNet } from './helpers.mjs';
+import { importDDNet, makeJsonResponse, withFetchStub } from './helpers.mjs';
 
 const { mod } = await importDDNet();
 const { Map, Mapper, Player, Releases, ServerType } = mod;
@@ -38,27 +37,24 @@ function makePlayerData(points) {
   };
 }
 
-async function withAxiosData(data, fn) {
-  const originalGet = axios.get;
-  axios.get = async () => ({ data, headers: {} });
-
-  try {
-    return await fn();
-  } finally {
-    axios.get = originalGet;
-  }
+async function withData(data, fn) {
+  return await withFetchStub(
+    async () => makeJsonResponse(data),
+    async requests => await fn(requests)
+  );
 }
 
 test('Player.new supports unranked players with a null completionist rank', async () => {
-  await withAxiosData(makePlayerData({ rank: null, total: 0 }), async () => {
+  await withData(makePlayerData({ rank: null, total: 0 }), async requests => {
     const player = await Player.new('New Player', true);
 
+    assert.deepEqual(requests, ['https://ddnet.org/players/?json2=New%20Player']);
     assert.equal(player.name, 'New Player');
     assert.equal(player.globalLeaderboard.completionist, null);
     assert.equal(player.totalCompletionistPoints, 0);
   });
 
-  await withAxiosData(makePlayerData({ rank: 10, points: 50, total: 100 }), async () => {
+  await withData(makePlayerData({ rank: 10, points: 50, total: 100 }), async () => {
     const player = await Player.new('New Player', true);
 
     assert.deepEqual(player.globalLeaderboard.completionist, { placement: 10, points: 50 });
@@ -68,9 +64,10 @@ test('Player.new supports unranked players with a null completionist rank', asyn
 test('Map.search accepts query results without a mapper field', async () => {
   const results = [{ name: 'Encore', type: 'Oldschool' }];
 
-  await withAxiosData(results, async () => {
+  await withData(results, async requests => {
     const found = await Map.search('Unknown Mapper', null, true);
 
+    assert.deepEqual(requests, ['https://ddnet.org/maps/?query=Unknown%20Mapper']);
     assert.equal(found?.length, 1);
     assert.equal(found?.[0].name, 'Encore');
     assert.equal(found?.[0].mappers[0].name, 'Unknown Mapper');
@@ -79,8 +76,9 @@ test('Map.search accepts query results without a mapper field', async () => {
 });
 
 test('Mapper.search returns null for an empty result', async () => {
-  await withAxiosData([], async () => {
+  await withData([], async requests => {
     assert.equal(await Mapper.search('definitely-no-such-mapper', true), null);
+    assert.deepEqual(requests, ['https://ddnet.org/maps/?qmapper=definitely-no-such-mapper']);
   });
 });
 
@@ -97,9 +95,10 @@ test('Releases accepts entries without map metadata', async () => {
     release: ''
   };
 
-  await withAxiosData([release], async () => {
+  await withData([release], async requests => {
     const releases = await Releases.new(true);
 
+    assert.deepEqual(requests, ['https://ddnet.org/releases/maps.json']);
     assert.equal(releases.maps.length, 1);
     assert.equal(releases.maps[0].name, 'Incomplete Release');
     assert.equal(releases.maps[0].width, 0);

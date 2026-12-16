@@ -22,6 +22,15 @@ export enum ServerType {
   unknown = 'UNKNOWN'
 }
 
+const SERVER_TYPE_VALUES = new Set<string>(Object.values(ServerType));
+
+/**
+ * Converts a raw server type string into a {@link ServerType}, falling back to {@link ServerType.unknown}.
+ */
+export function toServerType(value: string): ServerType {
+  return SERVER_TYPE_VALUES.has(value) ? (value as ServerType) : ServerType.unknown;
+}
+
 /**
  * Wrapper class for all player server types.
  */

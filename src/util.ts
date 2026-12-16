@@ -1,24 +1,13 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { Finish } from './classes/other/Finish.js';
 import { _Schema_maps_latest } from './schemas/maps/latest.js';
 import { ServerType } from './classes/players/Servers.js';
+import { DDNetError } from './internal/errors.js';
+import { slugify } from './internal/slugs.js';
+import { latestFinishesUrl } from './internal/endpoints.js';
+import { fetchJson } from './internal/http.js';
 
-/**
- * Wrapper class for library errors, used as a catch-all and to provide context.
- */
-export class DDNetError extends Error {
-  constructor(reason?: string, context?: unknown) {
-    super(reason ?? 'No error message provided, see cause for more info.', {
-      cause: context
-    });
-
-    this.name = 'DDNetError';
-
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, DDNetError);
-    }
-  }
-}
+export { DDNetError } from './internal/errors.js';
+export { slugify } from './internal/slugs.js';
 
 /**
  * Deep Required type
@@ -97,29 +86,6 @@ export function timeString(
   const csString = opts.centiSecondsDisplayBehavior === true || (opts.centiSecondsDisplayBehavior === 'auto' && !isLong) ? `${digits[Math.floor(cs / 10)]}${digits[cs % 10]}` : '';
 
   return base + csString;
-}
-
-/**
- * Slugifies a name to safely use it in a url.
- *
- * @see
- * https://github.com/ddnet/ddnet-scripts/blob/master/servers/scripts/ddnet.py#L185
- */
-export function slugify(name: string): string {
-  // Mirrors the character set used by ddnet.py's slugify2().
-  const specialChars = new Set(['[', '\t', ' ', '!', '"', '#', '$', '%', '&', "'", '(', ')', '*', '\\', '-', '/', '<', '=', '>', '?', '@', ']', '^', '_', '`', '{', '|', '}', ',', '.', ':', '+']);
-
-  let string = '';
-  for (const c of name) {
-    const codePoint = c.codePointAt(0)!;
-
-    if (specialChars.has(c) || codePoint >= 128) {
-      string += `-${codePoint}-`;
-    } else {
-      string += c;
-    }
-  }
-  return string;
 }
 
 const NAIVE_DATETIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
@@ -617,11 +583,9 @@ export function getImageUrl<T extends 'region' | 'country' | 'tile'>(eMem: Serve
  * https://github.com/ddnet/ddnet-scripts/blob/8e0909edbeb5d7a6446349dc66a3beb0f5ddccc7/servers/scripts/ddnet.py#L213
  */
 export function splitMappers(mapperNames: string): string[] {
-  let names: string[] = mapperNames.split(', ');
-  if (names.length) {
-    names = names.slice(0, -1).concat(names[names.length - 1].split(' & '));
-  }
-  return names;
+  const names = mapperNames.split(', ');
+  const last = names.pop() ?? '';
+  return [...names, ...last.split(' & ')].map(name => name.trim()).filter(name => name.length > 0);
 }
 
 /**
@@ -699,23 +663,11 @@ export async function getLatestFinishes(
   filters?: LatestFinishesFilters
 ): Promise<Finish[]> {
   const { region, serverType } = filters ?? {};
-
-  let url = `https://ddnet.org/maps/?latest=1`;
-
-  if (region) url += `&country=${region}`;
-  if (serverType) url += `&server=${serverType}`;
-
-  const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching the map data from ddnet.org!', err));
-
-  if (response instanceof DDNetError) throw response;
-
-  const responseData = response.data;
-
-  if (typeof responseData === 'string') throw new DDNetError(`Invalid response!`, responseData);
-
+  const url = latestFinishesUrl({ region, serverType });
+  const responseData = await fetchJson(url, { errorMessage: 'An error has occurred while fetching the map data from ddnet.org!' });
   const parsed = _Schema_maps_latest.safeParse(responseData);
 
-  if (!parsed.success) throw new DDNetError(parsed.error.message, parsed.error);
+  if (!parsed.success) throw new DDNetError('Failed to parse received data.', parsed.error);
 
   const { data } = parsed;
 

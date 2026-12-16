@@ -58,9 +58,19 @@ export type ColorType = 'hex' | 'tw' | 'rgba' | 'hsla';
 export type RGBA_Color = { r: number; g: number; b: number; a: number };
 
 /**
+ * Input RGBA color; alpha is optional and defaults to opaque.
+ */
+export type RGBA_ColorInput = { r: number; g: number; b: number; a?: number };
+
+/**
  * Represents an HSLA color.
  */
 export type HSLA_Color = { h: number; s: number; l: number; a: number };
+
+/**
+ * Input HSLA color; alpha is optional and defaults to opaque.
+ */
+export type HSLA_ColorInput = { h: number; s: number; l: number; a?: number };
 
 /**
  * Represents a HEX color.
@@ -93,7 +103,7 @@ export class Color<T extends string> {
     /**
      * The RGBA color to convert.
      */
-    rgba: RGBA_Color
+    rgba: RGBA_ColorInput
   ): HSLA_Color {
     let { r, g, b } = rgba;
     const a = normalizeAlpha(rgba.a);
@@ -144,7 +154,7 @@ export class Color<T extends string> {
      * const col: RGBA_Color = { r: 169, g: 69, b: 42 }; // optionally add `a` for alpha
      * ```
      */
-    rgba: RGBA_Color
+    rgba: RGBA_ColorInput
   ): Color<string>;
   /**
    * Construct a new {@link Color} instance from an hsla color.
@@ -158,7 +168,7 @@ export class Color<T extends string> {
      * const col: HSLA_Color = { h: 169, s: 69, l: 42 }; // optionally add `a` for alpha
      * ```
      */
-    hsla: HSLA_Color
+    hsla: HSLA_ColorInput
   ): Color<string>;
   /**
    * Construct a new {@link Color} instance from a hex color.
@@ -177,7 +187,7 @@ export class Color<T extends string> {
      */
     hex: HEX_Color<T>
   ): Color<string>;
-  public static from<T extends string>(input: HEX_Color<T> | number | RGBA_Color | HSLA_Color): Color<string> {
+  public static from<T extends string>(input: HEX_Color<T> | number | RGBA_ColorInput | HSLA_ColorInput): Color<string> {
     //@ts-expect-error
     return new Color(input);
   }
@@ -203,7 +213,7 @@ export class Color<T extends string> {
      * const col: RGBA_Color = { r: 169, g: 69, b: 42 }; // optionally add `a` for alpha
      * ```
      */
-    rgba: RGBA_Color
+    rgba: RGBA_ColorInput
   );
   /**
    * Construct a new {@link Color} instance from an hsla color.
@@ -217,7 +227,7 @@ export class Color<T extends string> {
      * const col: HSLA_Color = { h: 169, s: 69, l: 42 }; // optionally add `a` for alpha
      * ```
      */
-    hsla: HSLA_Color
+    hsla: HSLA_ColorInput
   );
   /**
    * Construct a new {@link Color} instance from a hex color.
@@ -236,7 +246,7 @@ export class Color<T extends string> {
      */
     hex: HEX_Color<T>
   );
-  public constructor(input: HEX_Color<T> | number | RGBA_Color | HSLA_Color) {
+  public constructor(input: HEX_Color<T> | number | RGBA_ColorInput | HSLA_ColorInput) {
     switch (typeof input) {
       case 'string': {
         let hex = input.slice(1);
@@ -315,7 +325,7 @@ export class Color<T extends string> {
         const byteH = Math.round((h / 360) * 255);
         const byteS = Math.round((s / 100) * 255);
         const byteL = Math.round((l / 100) * 255);
-        const byteA = a < 1 ? Math.round(a * 255) : 0;
+        const byteA = Math.round(a * 255);
         return (byteA << 24) | (byteH << 16) | (byteS << 8) | byteL;
       }
       case 'rgba': {

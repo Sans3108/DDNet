@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import axios from 'axios';
-import { importDDNet } from './helpers.mjs';
+import { importDDNet, makeJsonResponse, withFetchStub } from './helpers.mjs';
 
 const { mod } = await importDDNet();
 const { findPlayer } = mod;
@@ -77,8 +76,7 @@ test('DDRace schema accepts connecting clients and legacy server fields', () => 
   }
 });
 
-test('findPlayer returns every matching client on the same server', async () => {
-  const originalGet = axios.get;
+test('findPlayer returns every matching client with server addresses and skin data', async () => {
   const fixture = {
     servers: [
       {
@@ -87,27 +85,45 @@ test('findPlayer returns every matching client on the same server', async () => 
         info: makeInfo({
           clients: [makeClient({ name: 'Alice', clan: 'TST' }), makeClient({ name: 'Bob', clan: 'TST' }), makeClient({ name: 'Alice', clan: 'OTHER' }), makeClient({ name: 'Carol', clan: '' })]
         })
+      },
+      {
+        addresses: ['tw-0.6+udp://127.0.0.1:8304'],
+        location: 'eu',
+        info: makeInfo({
+          name: 'CTF Server',
+          game_type: 'CTF',
+          clients: [makeClient({ name: 'Alice', clan: 'CTF' })]
+        })
       }
     ]
   };
 
-  axios.get = async () => ({ data: fixture, headers: {} });
+  await withFetchStub(
+    async () => makeJsonResponse(fixture),
+    async requests => {
+      const byClan = await findPlayer('TST', 'clan');
+      assert.deepEqual(
+        byClan?.map(player => player.name),
+        ['Alice', 'Bob']
+      );
+      assert.deepEqual(byClan?.[0].server.addresses, ['tw-0.6+udp://127.0.0.1:8303']);
+      assert.deepEqual(byClan?.[0].skin, { name: 'default' });
 
-  try {
-    const byClan = await findPlayer('TST', 'clan');
-    assert.deepEqual(
-      byClan?.map(player => player.name),
-      ['Alice', 'Bob']
-    );
+      const byName = await findPlayer('Alice');
+      assert.deepEqual(
+        byName?.map(player => `${player.name}:${player.clan}@${player.server.name}`),
+        ['Alice:TST@Test Server', 'Alice:OTHER@Test Server', 'Alice:CTF@CTF Server']
+      );
 
-    const byName = await findPlayer('Alice');
-    assert.deepEqual(
-      byName?.map(player => `${player.name}:${player.clan}`),
-      ['Alice:TST', 'Alice:OTHER']
-    );
+      const ddraceOnly = await findPlayer('Alice', 'name', { ddraceOnly: true });
+      assert.deepEqual(
+        ddraceOnly?.map(player => `${player.name}:${player.clan}@${player.server.name}`),
+        ['Alice:TST@Test Server', 'Alice:OTHER@Test Server']
+      );
 
-    assert.equal(await findPlayer('Nobody'), null);
-  } finally {
-    axios.get = originalGet;
-  }
+      assert.equal(await findPlayer(''), null);
+      assert.equal(await findPlayer('Nobody'), null);
+      assert.ok(requests.every(url => url === 'https://master1.ddnet.org/ddnet/15/servers.json'));
+    }
+  );
 });

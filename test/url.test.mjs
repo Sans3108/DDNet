@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import axios from 'axios';
-import { importDDNet } from './helpers.mjs';
+import { importDDNet, makeJsonResponse, withFetchStub } from './helpers.mjs';
 
 const { mod } = await importDDNet();
 const { Map, Player, ServerRegion, ServerType } = mod;
@@ -59,26 +58,17 @@ function makeMapData(overrides = {}) {
   };
 }
 
-async function withAxiosFixture(data, fn) {
-  const originalGet = axios.get;
-  const requests = [];
-
-  axios.get = async url => {
-    requests.push(String(url));
-    return { data, headers: {} };
-  };
-
-  try {
-    return await fn(requests);
-  } finally {
-    axios.get = originalGet;
-  }
+async function withFixture(data, fn) {
+  return await withFetchStub(
+    async () => makeJsonResponse(data),
+    async requests => await fn(requests)
+  );
 }
 
 test('Player.new accepts names, website URLs and API URLs', async () => {
   const playerData = makePlayerData('Sans3108');
 
-  await withAxiosFixture(playerData, async requests => {
+  await withFixture(playerData, async requests => {
     const fromName = await Player.new('Sans3108', true);
     const fromWebsite = await Player.new('https://ddnet.org/players/Sans3108', true);
     const fromWebsiteWithSlash = await Player.new('https://ddnet.org/players/Sans3108/', true);
@@ -92,16 +82,32 @@ test('Player.new accepts names, website URLs and API URLs', async () => {
   });
 
   const encodedName = '文哥牛逼';
-  await withAxiosFixture(makePlayerData(encodedName), async requests => {
+  await withFixture(makePlayerData(encodedName), async requests => {
     const player = await Player.new(`https://ddnet.org/players/${encodeURIComponent(encodedName)}`, true);
 
     assert.equal(player.name, encodedName);
     assert.deepEqual(requests, [`https://ddnet.org/players/?json2=${encodeURIComponent(encodedName)}`]);
+    assert.equal(
+      player.url,
+      `https://ddnet.org/players/${encodedName
+        .split('')
+        .map(c => `-${c.codePointAt(0)}-`)
+        .join('')}`
+    );
+  });
+
+  const spacedName = 'nameless tee';
+  await withFixture(makePlayerData(spacedName), async requests => {
+    const player = await Player.new('https://ddnet.org/players/nameless-32-tee/', true);
+
+    assert.equal(player.name, spacedName);
+    assert.equal(player.url, 'https://ddnet.org/players/nameless-32-tee');
+    assert.deepEqual(requests, ['https://ddnet.org/players/?json2=nameless%20tee']);
   });
 });
 
 test('Map.new accepts names, website URLs, regional URLs and API URLs', async () => {
-  await withAxiosFixture(makeMapData(), async requests => {
+  await withFixture(makeMapData(), async requests => {
     const fromName = await Map.new('Kobra 4', null, true);
     const fromWebsite = await Map.new('https://ddnet.org/maps/Kobra-32-4', null, true);
     const fromWebsiteWithSlash = await Map.new('https://ddnet.org/maps/Kobra-32-4/', null, true);
@@ -119,13 +125,15 @@ test('Map.new accepts names, website URLs, regional URLs and API URLs', async ()
 test('Map rank sources are derived from URLs and explicit options override them', async () => {
   const mapData = makeMapData();
 
-  await withAxiosFixture(mapData, async requests => {
+  await withFixture(mapData, async requests => {
     const fromName = await Map.new('Kobra 4', ServerRegion.GER, true);
-    const fromRegionalUrl = await Map.new('https://ddnet.org/maps/ger/Kobra-32-4', null, true);
-    const fromApiRegionalUrl = await Map.new('https://ddnet.org/maps/?json=Kobra%204&country=GER', null, true);
+    const fromRegionalUrl = await Map.new('https://ddnet.org/maps/ger/Kobra-32-4', undefined, true);
+    const fromApiRegionalUrl = await Map.new('https://ddnet.org/maps/?json=Kobra%204&country=GER', undefined, true);
     const fromWebsiteWithRankSource = await Map.new('https://ddnet.org/maps/Kobra-32-4', ServerRegion.GER, true);
     const fromRegionalUrlWithOverride = await Map.new('https://ddnet.org/maps/ger/Kobra-32-4', ServerRegion.FRA, true);
     const fromApiUrlWithOverride = await Map.new('https://ddnet.org/maps/?json=Kobra%204&country=GER', ServerRegion.FRA, true);
+    const fromRegionalUrlGlobal = await Map.new('https://ddnet.org/maps/ger/Kobra-32-4', null, true);
+    const fromApiUrlGlobal = await Map.new('https://ddnet.org/maps/?json=Kobra%204&country=GER', null, true);
 
     assert.equal(fromName.rankSource, ServerRegion.GER);
     assert.equal(fromName.url, 'https://ddnet.org/maps/ger/Kobra-32-4');
@@ -137,13 +145,18 @@ test('Map rank sources are derived from URLs and explicit options override them'
     assert.equal(fromRegionalUrlWithOverride.rankSource, ServerRegion.FRA);
     assert.equal(fromRegionalUrlWithOverride.url, 'https://ddnet.org/maps/fra/Kobra-32-4');
     assert.equal(fromApiUrlWithOverride.rankSource, ServerRegion.FRA);
+    assert.equal(fromRegionalUrlGlobal.rankSource, null);
+    assert.equal(fromRegionalUrlGlobal.url, 'https://ddnet.org/maps/Kobra-32-4');
+    assert.equal(fromApiUrlGlobal.rankSource, null);
     assert.deepEqual(requests, [
       'https://ddnet.org/maps/?json=Kobra%204&country=GER',
       'https://ddnet.org/maps/?json=Kobra%204&country=GER',
       'https://ddnet.org/maps/?json=Kobra%204&country=GER',
       'https://ddnet.org/maps/?json=Kobra%204&country=GER',
       'https://ddnet.org/maps/?json=Kobra%204&country=FRA',
-      'https://ddnet.org/maps/?json=Kobra%204&country=FRA'
+      'https://ddnet.org/maps/?json=Kobra%204&country=FRA',
+      'https://ddnet.org/maps/?json=Kobra%204',
+      'https://ddnet.org/maps/?json=Kobra%204'
     ]);
   });
 });
@@ -154,7 +167,7 @@ test('Map.new decodes website slugs that contain encoded punctuation', async () 
     website: 'https://ddnet.org/maps/2-43-2-61-green'
   });
 
-  await withAxiosFixture(mapData, async requests => {
+  await withFixture(mapData, async requests => {
     const map = await Map.new('https://ddnet.org/maps/2-43-2-61-green', null, true);
 
     assert.equal(map.name, '2+2=green');
@@ -163,7 +176,7 @@ test('Map.new decodes website slugs that contain encoded punctuation', async () 
 });
 
 test('Map.new degrades invalid slug code points instead of throwing', async () => {
-  await withAxiosFixture(makeMapData(), async requests => {
+  await withFixture(makeMapData(), async requests => {
     const surrogate = await Map.new('https://ddnet.org/maps/x-55296-y', null, true);
     const outOfRange = await Map.new('https://ddnet.org/maps/x-99999999-y', null, true);
 

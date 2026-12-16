@@ -1,7 +1,7 @@
 # Publishing to npm
 
 This project uses **npm Trusted Publishing** (OIDC) via GitHub Actions.
-When a GitHub release is created, the [npm-publish workflow](.github/workflows/npm-publish.yml) automatically builds and publishes the package to npm — no long-lived tokens required.
+When a non-prerelease GitHub release is published, the [npm-publish workflow](.github/workflows/npm-publish.yml) automatically tests, builds, and publishes the package to npm — no long-lived tokens required. Prerelease/beta releases are skipped by the workflow; publish betas manually with an explicit dist-tag (for example `npm publish --tag beta`) if desired.
 
 ## One-time setup (npmjs.com)
 

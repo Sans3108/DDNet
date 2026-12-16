@@ -1,8 +1,9 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { _Schema_players_json } from '../../schemas/players/json.js';
 import { _PlayersJson2, _Schema_players_json2 } from '../../schemas/players/json2.js';
 import { _Schema_players_query } from '../../schemas/players/query.js';
 import { DDNetError, dePythonifyTime, ServerRegion } from '../../util.js';
+import { playerFinishedMapsUrl, playerSearchUrl, playerWebsiteUrl, resolvePlayerInput } from '../../internal/endpoints.js';
+import { fetchCachedJson } from '../../internal/http.js';
 import { Map } from '../maps/Map.js';
 import { CacheManager } from '../other/CacheManager.js';
 import { Finish } from '../other/Finish.js';
@@ -12,32 +13,7 @@ import { Leaderboard } from './Leaderboard.js';
 import { CompletedMapStats, UncompletedMapStats } from './MapStats.js';
 import { Partner } from './Partner.js';
 import { ServerStats } from './ServerStats.js';
-import { Servers, ServerType } from './Servers.js';
-
-/**
- * Converts a player name, website URL or API URL into the API request URL.
- */
-function getPlayerRequestUrl(nameOrUrl: string): string {
-  if (nameOrUrl.startsWith('https://ddnet.org/players/')) {
-    const inputUrl = new URL(nameOrUrl);
-
-    if (inputUrl.searchParams.has('json2')) return nameOrUrl;
-
-    const playerPath = inputUrl.pathname.slice('/players/'.length).replace(/\/+$/, '');
-    if (playerPath.length > 0) {
-      let name = playerPath;
-      try {
-        name = decodeURIComponent(playerPath);
-      } catch {
-        // Keep the raw path segment if it is not valid percent-encoding.
-      }
-
-      return `https://ddnet.org/players/?json2=${encodeURIComponent(name)}`;
-    }
-  }
-
-  return `https://ddnet.org/players/?json2=${encodeURIComponent(nameOrUrl)}`;
-}
+import { Servers, ServerType, toServerType } from './Servers.js';
 
 /**
  * Represents a DDNet player.
@@ -165,67 +141,15 @@ export class Player {
      */
     bypassCache = false
   ): Promise<Player> {
-    const response = await this.makeRequest(nameOrUrl, bypassCache);
+    const data = await fetchCachedJson({
+      url: resolvePlayerInput(nameOrUrl),
+      schema: _Schema_players_json2,
+      cache: this.cache,
+      force: bypassCache,
+      errorMessage: 'An error has occurred while fetching the player data from ddnet.org!'
+    });
 
-    if (response instanceof DDNetError) throw response;
-
-    const parsed = this.parseObject(response.data);
-
-    if (!parsed.success) throw parsed.error;
-
-    return new this(parsed.data);
-  }
-
-  /**
-   * Parse an object using the player {@link _Schema_players_json2 raw data zod schema}.
-   */
-  private static parseObject(
-    /**
-     * The object to be parsed.
-     */
-    data: object
-  ): { success: true; data: _PlayersJson2 } | { success: false; error: DDNetError } {
-    const parsed = _Schema_players_json2.safeParse(data);
-
-    if (parsed.success) return { success: true, data: parsed.data };
-
-    return { success: false, error: new DDNetError(parsed.error.message, parsed.error) };
-  }
-
-  /**
-   * Fetch the player data from the API.
-   */
-  private static async makeRequest(
-    /**
-     * The name or ddnet.org url of the player.
-     */
-    nameOrUrl: string,
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<{ data: object; fromCache: boolean } | DDNetError> {
-    const url = getPlayerRequestUrl(nameOrUrl);
-
-    if (!force) {
-      if (await this.cache.has(url)) {
-        const data = await this.cache.get(url);
-
-        if (data) return { data, fromCache: true };
-      }
-    }
-
-    const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching the player data from ddnet.org!', err));
-
-    if (response instanceof DDNetError) return response;
-
-    const data = response.data;
-
-    if (typeof data === 'string') return new DDNetError(`Invalid response!`, data);
-
-    await this.cache.set(url, data);
-
-    return { data, fromCache: false };
+    return new this(data);
   }
 
   /**
@@ -240,7 +164,7 @@ export class Player {
     this.#rawData = rawData;
 
     this.name = this.#rawData.player;
-    this.url = `https://ddnet.org/players/${encodeURIComponent(this.name)}`;
+    this.url = playerWebsiteUrl(this.name);
 
     this.globalLeaderboard = new GlobalLeaderboard({
       completionist:
@@ -308,10 +232,7 @@ export class Player {
           timestamp: dePythonifyTime(f.timestamp)
         });
 
-        //@ts-expect-error
-        fin.mapType = ServerType[Object.entries(ServerType).find(e => e[1] === f.type)?.[0] as unknown as keyof typeof ServerType] ?? ServerType.unknown;
-
-        return fin as Finish & { mapType: ServerType };
+        return Object.assign(fin, { mapType: toServerType(f.type) });
       })
     };
 
@@ -412,15 +333,7 @@ export class Player {
 
     this.hoursPlayedPast365days = this.#rawData.hours_played_past_365_days;
 
-    this.allMapStats = [];
-
-    for (const key in this.serverTypes) {
-      const k = key as keyof typeof this.serverTypes;
-
-      const maps = this.serverTypes[k].maps;
-
-      this.allMapStats.push(...maps);
-    }
+    this.allMapStats = Object.values(this.serverTypes).flatMap(server => server.maps);
 
     return this;
   }
@@ -429,15 +342,19 @@ export class Player {
    * Refresh the data for this player.
    */
   public async refresh(): Promise<this> {
-    const data = await Player.makeRequest(this.name, true);
+    try {
+      const data = await fetchCachedJson({
+        url: resolvePlayerInput(this.name),
+        schema: _Schema_players_json2,
+        cache: Player.cache,
+        force: true,
+        errorMessage: 'An error has occurred while fetching the player data from ddnet.org!'
+      });
 
-    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh ${this}`, data);
-
-    const parsed = Player.parseObject(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to refresh ${this}`, parsed.error);
-
-    return this.populate(parsed.data);
+      return this.populate(data);
+    } catch (error) {
+      throw new DDNetError(`Failed to refresh player ${this.name}`, error);
+    }
   }
 
   /**
@@ -460,15 +377,15 @@ export class Player {
      */
     rankSource?: ServerRegion | null
   ): Promise<{ name: string; toMap: () => Promise<Map> }[]> {
-    const data = await Player.makeRequest(`https://ddnet.org/players/?json=${encodeURIComponent(this.name)}`, force);
+    const data = await fetchCachedJson({
+      url: playerFinishedMapsUrl(this.name),
+      schema: _Schema_players_json,
+      cache: Player.cache,
+      force,
+      errorMessage: 'An error has occurred while fetching the player data from ddnet.org!'
+    });
 
-    if (data instanceof DDNetError) throw data;
-
-    const parsed = _Schema_players_json.safeParse(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to parse received data.`, parsed.error);
-
-    return parsed.data.map(map => ({ name: map, toMap: async () => await Map.new(map, rankSource) }));
+    return data.map(map => ({ name: map, toMap: async () => await Map.new(map, rankSource) }));
   }
 
   /**
@@ -484,16 +401,16 @@ export class Player {
      */
     force = false
   ): Promise<{ name: string; points: number; toPlayer: () => Promise<Player> }[] | null> {
-    const data = await Player.makeRequest(`https://ddnet.org/players/?query=${encodeURIComponent(value)}`, force);
+    const data = await fetchCachedJson({
+      url: playerSearchUrl(value),
+      schema: _Schema_players_query,
+      cache: Player.cache,
+      force,
+      errorMessage: 'An error has occurred while fetching the player data from ddnet.org!'
+    });
 
-    if (data instanceof DDNetError) throw data;
+    if (data.length === 0) return null;
 
-    const parsed = _Schema_players_query.safeParse(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to parse received data.`, parsed.error);
-
-    if (parsed.data.length === 0) return null;
-
-    return parsed.data.map(player => ({ name: player.name, points: player.points, toPlayer: async () => await Player.new(player.name) }));
+    return data.map(player => ({ name: player.name, points: player.points, toPlayer: async () => await Player.new(player.name) }));
   }
 }

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import axios from 'axios';
-import { importDDNet } from './helpers.mjs';
+import { importDDNet, makeJsonResponse, withFetchStub } from './helpers.mjs';
 
 const { mod } = await importDDNet();
 const { Player, ServerType, calculatePoints, dePythonifyTime, slugify, timeString } = mod;
@@ -79,17 +78,15 @@ test('Player.new supplies empty stats for omitted server type entries', async ()
     hours_played_past_365_days: 0
   };
 
-  const originalGet = axios.get;
-  axios.get = async () => ({ data, headers: {} });
+  await withFetchStub(
+    async () => makeJsonResponse(data),
+    async () => {
+      const player = await Player.new('Legacy Player', true);
 
-  try {
-    const player = await Player.new('Legacy Player', true);
-
-    assert.equal(player.serverTypes.Event.name, ServerType.event);
-    assert.deepEqual(player.serverTypes.Event.maps, []);
-    assert.equal(player.serverTypes.Event.totalCompletionistPoints, 0);
-    assert.deepEqual(player.allMapStats, []);
-  } finally {
-    axios.get = originalGet;
-  }
+      assert.equal(player.serverTypes.Event.name, ServerType.event);
+      assert.deepEqual(player.serverTypes.Event.maps, []);
+      assert.equal(player.serverTypes.Event.totalCompletionistPoints, 0);
+      assert.deepEqual(player.allMapStats, []);
+    }
+  );
 });

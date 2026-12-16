@@ -21,7 +21,7 @@ test('static setTTL updates the cache without leaking properties onto the class'
   }
 });
 
-test('detached CacheManager methods keep their receiver', async () => {
+test('detached CacheManager methods keep their receiver, expire entries and clear', async () => {
   const cache = new CacheManager('cache-binding-test', 100);
   const { setTTL, clearCache } = cache;
 
@@ -35,7 +35,34 @@ test('detached CacheManager methods keep their receiver', async () => {
   assert.equal(await cache.get('expiring'), undefined);
 
   await cache.set('persisted', 2);
+  assert.equal(await cache.delete('persisted'), true);
+  assert.equal(await cache.has('persisted'), false);
+
+  await cache.set('persisted', 3);
   await clearCache();
   assert.equal(await cache.has('persisted'), false);
   assert.equal(await cache.get('persisted'), undefined);
+});
+
+test('CacheManager supports custom stores without filesystem access', async () => {
+  const data = new globalThis.Map();
+  const store = {
+    async get(key) {
+      return data.get(key);
+    },
+    async set(key, value) {
+      data.set(key, value);
+    },
+    async delete(key) {
+      return data.delete(key);
+    },
+    async clear() {
+      data.clear();
+    }
+  };
+  const cache = new CacheManager('custom-store-test', 1000, store);
+
+  await cache.set('key', { value: 42 });
+  assert.deepEqual(await cache.get('key'), { value: 42 });
+  assert.equal(await cache.has('key'), true);
 });

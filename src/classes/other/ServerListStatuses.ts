@@ -1,5 +1,6 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { _Schema_status, _ServerStatus } from '../../schemas/other/status.js';
+import { STATUS_URL } from '../../internal/endpoints.js';
+import { fetchJson } from '../../internal/http.js';
 import { DDNetError, dePythonifyTime } from '../../util.js';
 import { ServerStatus } from './ServerStatus.js';
 
@@ -37,48 +38,12 @@ export class ServerListStatuses {
    * Fetch, parse and construct a new {@link ServerListStatuses} instance.
    */
   public static async new(): Promise<ServerListStatuses> {
-    const response = await this.makeRequest();
+    const data = await fetchJson(STATUS_URL, { errorMessage: 'An error has occurred while fetching the response from ddnet.org!' });
+    const parsed = _Schema_status.safeParse(data);
 
-    if (response instanceof DDNetError) throw response;
-
-    const parsed = this.parseObject(response);
-
-    if (!parsed.success) throw parsed.error;
+    if (!parsed.success) throw new DDNetError('Failed to parse received data.', parsed.error);
 
     return new this(parsed.data);
-  }
-
-  /**
-   * Parse an object using the {@link _Schema_status server status raw data zod schema}.
-   */
-  private static parseObject(
-    /**
-     * The object to be parsed.
-     */
-    data: object
-  ): { success: true; data: _ServerStatus } | { success: false; error: DDNetError } {
-    const parsed = _Schema_status.safeParse(data); // wtf
-
-    if (parsed.success) return { success: true, data: parsed.data };
-
-    return { success: false, error: new DDNetError(parsed.error.message, parsed.error) };
-  }
-
-  /**
-   * Fetch the server status data from the API.
-   */
-  private static async makeRequest(): Promise<object | DDNetError> {
-    const url = 'https://ddnet.org/status/json/stats.json';
-
-    const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching the response from ddnet.org!', err));
-
-    if (response instanceof DDNetError) return response;
-
-    const data = response.data;
-
-    if (typeof data === 'string') return new DDNetError(`Invalid response!`, data);
-
-    return data;
   }
 
   /**
@@ -103,14 +68,15 @@ export class ServerListStatuses {
    * Refresh the server status data.
    */
   public async refresh(): Promise<this> {
-    const data = await ServerListStatuses.makeRequest();
+    try {
+      const data = await fetchJson(STATUS_URL, { errorMessage: 'An error has occurred while fetching the response from ddnet.org!' });
+      const parsed = _Schema_status.safeParse(data);
 
-    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh server statuses`, data);
+      if (!parsed.success) throw new DDNetError('Failed to parse received data.', parsed.error);
 
-    const parsed = ServerListStatuses.parseObject(data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to refresh server statuses`, parsed.error);
-
-    return this.populate(parsed.data);
+      return this.populate(parsed.data);
+    } catch (error) {
+      throw new DDNetError('Failed to refresh server statuses', error);
+    }
   }
 }

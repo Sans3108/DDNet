@@ -1,5 +1,6 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { _Releases, _Schema_releases } from '../../schemas/other/releases.js';
+import { RELEASES_URL } from '../../internal/endpoints.js';
+import { fetchCachedJson } from '../../internal/http.js';
 import { DDNetError, dePythonifyTime } from '../../util.js';
 import { ServerType } from '../players/Servers.js';
 import { CacheManager } from './CacheManager.js';
@@ -64,63 +65,15 @@ export class Releases {
      */
     bypassCache = false
   ): Promise<Releases> {
-    const response = await this.makeRequest(bypassCache);
+    const data = await fetchCachedJson({
+      url: RELEASES_URL,
+      schema: _Schema_releases,
+      cache: this.cache,
+      force: bypassCache,
+      errorMessage: 'An error has occurred while fetching releases from ddnet.org!'
+    });
 
-    if (response instanceof DDNetError) throw response;
-
-    const parsed = this.parseObject(response.data);
-
-    if (!parsed.success) throw parsed.error;
-
-    return new this(parsed.data);
-  }
-
-  /**
-   * Parse an object using the {@link _Schema_releases releases raw data zod schema}.
-   */
-  private static parseObject(
-    /**
-     * The object to be parsed.
-     */
-    data: object
-  ): { success: true; data: _Releases } | { success: false; error: DDNetError } {
-    const parsed = _Schema_releases.safeParse(data);
-
-    if (parsed.success) return { success: true, data: parsed.data };
-
-    return { success: false, error: new DDNetError(parsed.error.message, parsed.error) };
-  }
-
-  /**
-   * Fetch the releases data from the API.
-   */
-  private static async makeRequest(
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<{ data: object; fromCache: boolean } | DDNetError> {
-    const url = 'https://ddnet.org/releases/maps.json';
-
-    if (!force) {
-      if (await this.cache.has(url)) {
-        const data = await this.cache.get(url);
-
-        if (data) return { data, fromCache: true };
-      }
-    }
-
-    const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching releases from ddnet.org!', err));
-
-    if (response instanceof DDNetError) return response;
-
-    const data = response.data;
-
-    if (typeof data === 'string') return new DDNetError(`Invalid response!`, data);
-
-    await this.cache.set(url, data);
-
-    return { data, fromCache: false };
+    return new this(data);
   }
 
   /**
@@ -159,15 +112,19 @@ export class Releases {
    * Refresh the releases data.
    */
   public async refresh(): Promise<this> {
-    const data = await Releases.makeRequest(true);
+    try {
+      const data = await fetchCachedJson({
+        url: RELEASES_URL,
+        schema: _Schema_releases,
+        cache: Releases.cache,
+        force: true,
+        errorMessage: 'An error has occurred while fetching releases from ddnet.org!'
+      });
 
-    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh releases`, data);
-
-    const parsed = Releases.parseObject(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to refresh releases`, parsed.error);
-
-    return this.populate(parsed.data);
+      return this.populate(data);
+    } catch (error) {
+      throw new DDNetError('Failed to refresh releases', error);
+    }
   }
 
   /**

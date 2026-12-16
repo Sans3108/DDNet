@@ -1,5 +1,6 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { _Info, _Schema_info } from '../../schemas/other/info.js';
+import { INFO_URL } from '../../internal/endpoints.js';
+import { fetchCachedJson } from '../../internal/http.js';
 import { DDNetError } from '../../util.js';
 import { CacheManager } from './CacheManager.js';
 import { Community } from './Community.js';
@@ -96,63 +97,15 @@ export class Info {
      */
     bypassCache = false
   ): Promise<Info> {
-    const response = await this.makeRequest(bypassCache);
+    const data = await fetchCachedJson({
+      url: INFO_URL,
+      schema: _Schema_info,
+      cache: this.cache,
+      force: bypassCache,
+      errorMessage: 'An error has occurred while fetching the information from ddnet.org!'
+    });
 
-    if (response instanceof DDNetError) throw response;
-
-    const parsed = this.parseObject(response.data);
-
-    if (!parsed.success) throw parsed.error;
-
-    return new this(parsed.data);
-  }
-
-  /**
-   * Parse an object using the {@link _Schema_info raw data zod schema}.
-   */
-  private static parseObject(
-    /**
-     * The object to be parsed.
-     */
-    data: object
-  ): { success: true; data: _Info } | { success: false; error: DDNetError } {
-    const parsed = _Schema_info.safeParse(data);
-
-    if (parsed.success) return { success: true, data: parsed.data };
-
-    return { success: false, error: new DDNetError(parsed.error.message, parsed.error) };
-  }
-
-  /**
-   * Fetch the info data from the API.
-   */
-  private static async makeRequest(
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<{ data: object; fromCache: boolean } | DDNetError> {
-    const url = 'https://info.ddnet.org/info';
-
-    if (!force) {
-      if (await this.cache.has(url)) {
-        const data = await this.cache.get(url);
-
-        if (data) return { data, fromCache: true };
-      }
-    }
-
-    const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching the information from ddnet.org!', err));
-
-    if (response instanceof DDNetError) return response;
-
-    const data = response.data;
-
-    if (typeof data === 'string') return new DDNetError(`Invalid response!`, data);
-
-    await this.cache.set(url, data);
-
-    return { data, fromCache: false };
+    return new this(data);
   }
 
   /**
@@ -167,11 +120,13 @@ export class Info {
     this.#rawData = rawData;
 
     this.communities = this.#rawData.communities.map(c => {
-      if (c.id === 'ddnet' || c.id === 'kog') {
-        c.icon.servers = c.id === 'ddnet' ? this.#rawData.servers : this.#rawData['servers-kog'];
-      }
-
-      return new Community(c);
+      return new Community({
+        ...c,
+        icon: {
+          ...c.icon,
+          servers: c.id === 'ddnet' ? this.#rawData.servers : c.icon.servers
+        }
+      });
     });
 
     this.communityIconsDownloadUrl = this.#rawData['community-icons-download-url'];
@@ -196,15 +151,19 @@ export class Info {
    * Refresh the info data.
    */
   public async refresh(): Promise<this> {
-    const data = await Info.makeRequest(true);
+    try {
+      const data = await fetchCachedJson({
+        url: INFO_URL,
+        schema: _Schema_info,
+        cache: Info.cache,
+        force: true,
+        errorMessage: 'An error has occurred while fetching the information from ddnet.org!'
+      });
 
-    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh info`, data);
-
-    const parsed = Info.parseObject(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to refresh info`, parsed.error);
-
-    return this.populate(parsed.data);
+      return this.populate(data);
+    } catch (error) {
+      throw new DDNetError('Failed to refresh info', error);
+    }
   }
 
   /**
