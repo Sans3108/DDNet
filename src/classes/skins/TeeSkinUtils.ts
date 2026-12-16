@@ -56,7 +56,7 @@ export async function reorderBody(
    */
   buf: Buffer
 ): Promise<{ data: Buffer; info: sharp.OutputInfo }> {
-  const raw = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+  const raw = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
   buf = raw.data;
 
@@ -64,9 +64,9 @@ export async function reorderBody(
   const newWeight = 192;
   const invNewWeight = 255 - newWeight;
 
-  let orgWeight = 0;
+  let orgWeight = 1;
 
-  // Find most common frequency
+  // Find most common non-zero frequency
   for (let byte = 0; byte < buf.length; byte += 4) {
     if (buf[byte + 3] > 128) {
       frequencies[buf[byte]]++;
@@ -85,12 +85,8 @@ export async function reorderBody(
   for (let byte = 0; byte < buf.length; byte += 4) {
     let v = buf[byte];
 
-    if (v <= orgWeight && orgWeight == 0) {
-      v = 0;
-    } else if (v <= orgWeight) {
+    if (v <= orgWeight) {
       v = Math.trunc((v / orgWeight) * newWeight);
-    } else if (invOrgWeight == 0) {
-      v = newWeight;
     } else {
       v = Math.trunc(((v - orgWeight) / invOrgWeight) * invNewWeight + newWeight);
     }
@@ -124,7 +120,7 @@ export async function convertToGrayscale(
    */
   reorder = false
 ): Promise<{ data: Buffer; info: sharp.OutputInfo }> {
-  const raw = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+  const raw = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
   buf = raw.data;
 
@@ -172,7 +168,7 @@ export async function tint(
    */
   allowAlpha = false
 ): Promise<{ data: Buffer; info: sharp.OutputInfo }> {
-  const raw = await sharp(buf).raw().toBuffer({ resolveWithObject: true });
+  const raw = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
   buf = raw.data;
 
