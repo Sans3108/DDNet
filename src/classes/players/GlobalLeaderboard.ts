@@ -18,7 +18,7 @@ export class GlobalLeaderboard extends Leaderboard {
   /**
    * Construct a new {@link GlobalLeaderboard} instance.
    */
-  constructor(data: { completionist: Rank; completionistLastMonth: Rank | null; completionistLastWeek: Rank | null; team: Rank | null; rank: Rank | null }) {
+  constructor(data: { completionist: Rank | null; completionistLastMonth: Rank | null; completionistLastWeek: Rank | null; team: Rank | null; rank: Rank | null }) {
     super(data);
 
     this.completionistLastMonth = data.completionistLastMonth;

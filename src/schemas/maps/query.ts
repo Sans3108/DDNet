@@ -12,7 +12,7 @@ import { z } from 'zod';
  */
 export const _Schema_maps_query = z.array(
   z.object({
-    mapper: z.string(),
+    mapper: z.string().optional().default('Unknown Mapper'),
     type: z.string(),
     name: z.string()
   })

@@ -405,7 +405,7 @@ export class Map {
         type: ServerType;
         name: string;
         toMap: () => Promise<Map>;
-        latestFinishes: (filters: LatestFinishesFilters) => Promise<Finish[]>;
+        latestFinishes: (filters?: LatestFinishesFilters) => Promise<Finish[]>;
       }[]
     | null
   > {
