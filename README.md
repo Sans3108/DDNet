@@ -35,6 +35,8 @@ const pngBytes = await new TeeSkin7().render({ size: 128 }); // Uint8Array
 
 The same API is available on the Node.js entry (`import ... from 'ddnet'`), which uses `sharp` for PNG decoding/encoding and returns `Buffer` instances (which are `Uint8Array`s).
 
+> **Dependency note:** `sharp` is a regular dependency used only by the Node entry for PNG decoding/encoding and `saveFilePath`; the web entry never imports it, so browser bundlers exclude it from web bundles, though npm still installs it for the package.
+
 > **Browser CORS note:** `ddnet.org` currently sends CORS headers for the player, releases, master, info, and skin hosts, so `Player`, `Releases`, `Info`, `findPlayer`, and skin rendering work directly from browsers. The upstream `/maps/` and `/status/` endpoints currently do not send `Access-Control-Allow-Origin`; browser apps need a same-origin proxy (or an upstream CORS fix) for `Map` and `ServerListStatuses` requests. You can wrap `globalThis.fetch` with a proxy in the meantime.
 
 ## Example Usage
@@ -296,7 +298,7 @@ await Player.clearCache();
 
 For building this package yourself you will need the latest LTS version of Node.JS, and some knowledge of typescript. Package manager choice should not matter, but for smooth operations I recommend `pnpm`.
 
-The pinned `pnpm@10.33.0` used by the build scripts and CI requires Node.js 22.13 or newer (CI tests Node 22 and 24).
+The package runtime supports Node.js 20.9 or newer. The pinned `pnpm@10.33.0` used by the build scripts and CI requires Node.js 22.13 or newer (CI tests Node 22 and 24).
 
 First, clone the repository and navigate to it:
 

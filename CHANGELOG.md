@@ -42,4 +42,5 @@ First 1.0 beta. Includes all changes from the previous audit PRs (#162–#171) p
 - Browser CORS: upstream `ddnet.org/maps/` and `/status/` endpoints currently lack `Access-Control-Allow-Origin`; browser `Map`/`ServerListStatuses` requests require a proxy or upstream CORS change.
 - `findPlayer(value, kind, { ddraceOnly })` defaults to `false` (searches all shape-compatible servers); set `ddraceOnly: true` to restrict to `DDraceNetwork`.
 - Per-map latest finish helpers keep returning the same global latest-500 window from upstream; results remain bounded by that upstream endpoint.
+- `unpackTwColor` treats a zero alpha byte in a packed TW code as opaque for compatibility with 24-bit codes; the official 0.7 client treats a literal alpha byte 0 on markings as transparent, so this is the one intentional alpha divergence.
 - Existing open PRs #162–#171 are superseded/incorporated by the `next` branch.

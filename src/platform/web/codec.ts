@@ -45,7 +45,10 @@ export const webImageCodec: ImageCodec = {
       throw new DDNetError('This runtime does not provide createImageBitmap.');
     }
 
-    const bitmap = await createImageBitmap(new Blob([bytes as unknown as BlobPart], { type: 'image/png' }));
+    const bitmap = await createImageBitmap(new Blob([bytes as unknown as BlobPart], { type: 'image/png' }), {
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none'
+    });
     try {
       const canvas = createCanvas(bitmap.width, bitmap.height);
       const ctx = getContext2D(canvas);

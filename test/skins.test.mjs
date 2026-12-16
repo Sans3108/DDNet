@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import { importDDNet, makePngResponse, withFetchStub } from './helpers.mjs';
 
 const { mod } = await importDDNet();
-const { Color, TeeSkin6, TeeSkin7, TeeSkinEyeVariant, convertToGrayscale, getImgSize, reorderBody, tint } = mod;
+const { Color, TeeSkin6, TeeSkin7, TeeSkinEyeVariant, convertToGrayscale, getImgSize, renderTee, reorderBody, tint } = mod;
 const { renderTee6Raw, renderTee7Raw, resolveTeeSkinRenderOptions, unpackTwColor } = await import('../dist/classes/skins/skinRenderer.js');
 
 function alphaByte(twCode) {
@@ -251,6 +251,37 @@ test('TeeSkin6 rejects invalid PNG responses without caching them', async () => 
       await assert.rejects(() => new TeeSkin6({ skinResource: 'missing' }).render(), /Invalid response type/);
       await assert.rejects(() => new TeeSkin6({ skinResource: 'missing' }).render(), /Invalid response type/);
       assert.equal(calls, 2);
+    }
+  );
+});
+
+test('renderTee applies 0.6 color data per part and fetches the named skin', async () => {
+  const sheetRaw = makeRaw(512, 256);
+  fillRect(sheetRaw, 0, 0, 192, 192, [255, 255, 255]);
+  fillRect(sheetRaw, 192, 0, 192, 192, [255, 255, 255]);
+  fillRect(sheetRaw, 384, 64, 128, 64, [255, 0, 0]);
+  fillRect(sheetRaw, 384, 128, 128, 64, [255, 0, 0]);
+  const sheetPng = await sharp(Buffer.from(sheetRaw.data), { raw: { width: 512, height: 256, channels: 4 } })
+    .png()
+    .toBuffer();
+
+  await TeeSkin6.cache.clearCache();
+  await withFetchStub(
+    async () => makePngResponse(sheetPng),
+    async requests => {
+      const png = await renderTee({ name: 'test6', color_body: 0 }, { size: 120 });
+      assert.deepEqual(requests, ['https://skins.scrumplex.net/skin/test6.png']);
+
+      const raw = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+      const center = (30 * raw.info.width + 60) * 4;
+      const body = [...raw.data.subarray(center, center + 4)];
+      const footCenter = (82 * raw.info.width + 71) * 4;
+      const foot = [...raw.data.subarray(footCenter, footCenter + 4)];
+
+      assert.ok(Math.abs(body[0] - 96) <= 1 && body[0] === body[1] && body[1] === body[2]);
+      assert.equal(foot[0], 255);
+      assert.equal(foot[1], 0);
+      assert.equal(foot[2], 0);
     }
   );
 });

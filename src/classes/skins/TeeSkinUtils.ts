@@ -63,6 +63,9 @@ export async function convertToGrayscale(
 
 /**
  * Tints PNG bytes with a given HSLA color.
+ *
+ * @remarks
+ * Legacy pixel utility kept for API compatibility; skin rendering uses the official-parity compositor internally.
  */
 export async function tint(
   /**

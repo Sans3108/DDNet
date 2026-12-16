@@ -13,6 +13,8 @@ test('package exports declare Node and web entries with types first', () => {
   assert.deepEqual(Object.keys(pkg.exports['.']), ['types', 'browser', 'default']);
   assert.deepEqual(Object.keys(pkg.exports['./master']), ['types', 'browser', 'default']);
   assert.deepEqual(Object.keys(pkg.exports['./web']), ['types', 'default']);
+  assert.deepEqual(pkg.sideEffects, ['dist/platform/node/register.js', 'dist/platform/web/register.js']);
+  assert.ok(pkg.files.includes('CHANGELOG.md'));
 
   const entries = [pkg.exports['.'].types, pkg.exports['.'].browser, pkg.exports['.'].default, pkg.exports['./web'].types, pkg.exports['./web'].default, pkg.exports['./master'].types, pkg.exports['./master'].browser, pkg.exports['./master'].default];
   for (const entry of entries) {
