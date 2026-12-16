@@ -300,7 +300,17 @@ export class Player {
     const keys = Object.keys(ServerType).filter(k => k !== 'unknown');
 
     const servers: ServerStats[] = keys.map(k => {
-      const raw = this.#rawData.types[ServerType[k as keyof typeof ServerType]];
+      const serverType = ServerType[k as keyof typeof ServerType];
+      const raw = this.#rawData.types[serverType];
+
+      if (!raw) {
+        return new ServerStats({
+          name: serverType,
+          leaderboard: new Leaderboard({ completionist: null, rank: null, team: null }),
+          maps: [],
+          totalCompletionistPoints: 0
+        });
+      }
 
       const leaderboard = new Leaderboard({
         completionist:
@@ -332,7 +342,7 @@ export class Player {
         if (map.finishes === 0) {
           return new UncompletedMapStats({
             mapName: key,
-            mapType: ServerType[k as keyof typeof ServerType],
+            mapType: serverType,
             pointsReward: map.points
           });
         } else {
@@ -352,7 +362,7 @@ export class Player {
             finishCount: casted.finishes,
             firstFinishTimestamp: dePythonifyTime(casted.first_finish),
             mapName: key,
-            mapType: ServerType[k as keyof typeof ServerType],
+            mapType: serverType,
             pointsReward: casted.points,
             rank: casted.rank,
             teamRank: casted.team_rank
@@ -361,7 +371,7 @@ export class Player {
       });
 
       const server = new ServerStats({
-        name: ServerType[k as keyof typeof ServerType],
+        name: serverType,
         leaderboard,
         maps,
         totalCompletionistPoints: raw.points.total
