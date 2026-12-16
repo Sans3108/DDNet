@@ -2,7 +2,9 @@
 
 [![NPM Version](https://img.shields.io/npm/v/ddnet?logo=npm)](https://www.npmjs.com/package/ddnet) [![NPM Downloads](https://img.shields.io/npm/dm/ddnet?logo=npm&label=Downloads)](https://www.npmjs.com/package/ddnet) [![GitHub Issues or Pull Requests](https://img.shields.io/github/issues/Sans3108/DDNet?logo=github&label=Issues)](https://github.com/Sans3108/DDNet/issues)
 
-A typescript npm package for interacting with data from ddnet.org
+A runtime-independent TypeScript package for interacting with data from ddnet.org, with Node.js and web/browser builds.
+
+> **Beta:** the current major version is published as `1.0.0-beta.x` while the 1.0 API stabilizes.
 
 ## Why?
 
@@ -19,6 +21,23 @@ Using your node package manager of choice, for example `pnpm`:
 ```
 $ pnpm add ddnet
 ```
+
+## Web / Browser usage
+
+The package ships a browser/worker entry point that uses the runtime's native `fetch`, an in-memory TTL cache, and Canvas APIs for skin rendering. Bundlers can also select it automatically through the `browser` export condition; CDNs/workers can import the explicit `ddnet/web` subpath:
+
+```ts
+import { Player, TeeSkin7 } from 'ddnet/web';
+
+const player = await Player.new('Sans3108');
+const pngBytes = await new TeeSkin7().render({ size: 128 }); // Uint8Array
+```
+
+The same API is available on the Node.js entry (`import ... from 'ddnet'`), which uses `sharp` for PNG decoding/encoding and returns `Buffer` instances (which are `Uint8Array`s).
+
+> **Dependency note:** `sharp` is a regular dependency used only by the Node entry for PNG decoding/encoding and `saveFilePath`; the web entry never imports it, so browser bundlers exclude it from web bundles, though npm still installs it for the package.
+
+> **Browser CORS note:** `ddnet.org` currently sends CORS headers for the player, releases, master, info, and skin hosts, so `Player`, `Releases`, `Info`, `findPlayer`, and skin rendering work directly from browsers. The upstream `/maps/` and `/status/` endpoints currently do not send `Access-Control-Allow-Origin`; browser apps need a same-origin proxy (or an upstream CORS fix) for `Map` and `ServerListStatuses` requests. You can wrap `globalThis.fetch` with a proxy in the meantime.
 
 ## Example Usage
 
@@ -95,6 +114,22 @@ const fastestTime = completed.sort((a, b) => a.bestTimeSeconds - b.bestTimeSecon
 console.log(`${fastestTime.mapName} ${fastestTime.bestTimeString}`); // "Tangerine 00:42⁸⁶"
 ```
 
+### Master server player lookup
+
+`findPlayer` searches the DDNet master server and returns each matching client with its server addresses and reported skin data. By default it searches all shape-compatible servers; pass `{ ddraceOnly: true }` to restrict results to `game_type === 'DDraceNetwork'` servers.
+
+```ts
+import { findPlayer } from 'ddnet';
+
+const found = await findPlayer('nameless tee', 'name', { ddraceOnly: true });
+
+if (found) {
+  for (const p of found) {
+    console.log(p.name, p.server.addresses[0], p.skin);
+  }
+}
+```
+
 ### Map class examples
 
 Let's say you're not interested in player data that much, and you want to check out on some maps, to do that:
@@ -114,7 +149,7 @@ Map {
   points: 4,
   difficulty: 4,
   mappers: [
-    Author {
+    Mapper {
       name: 'Zerodin',
       mapShowcaseUrl: 'https://ddnet.org/mappers/Zerodin',
       playerUrl: 'https://ddnet.org/players/Zerodin'
@@ -161,11 +196,13 @@ console.log(`${map.finishes[0].players[0].name} ${map.finishes[0].timeString}`);
 
 ### Skin rendering
 
-The lib also provides a way to render still images of any skin, in any way (without animated feet)
+The library renders still images of any tee skin in the official idle pose using the client's geometry, layer order, color clamping, and 4x supersampled premultiplied composition. Skins are returned as PNG bytes (`Buffer` on Node.js, `Uint8Array` on web). `saveFilePath` is supported on Node.js and throws on the web backend.
+
+0.6 skins are fetched from `https://skins.scrumplex.net/skin/` unless a local `Uint8Array`/`Buffer` is passed as `skinResource`. 0.7 assets are fetched from a pinned commit in the official Teeworlds repository.
 
 #### 0.6 (DDNet) skins
 
-With inspiration from [TeeAssembler-2.0](https://github.com/AlexIsTheGuy/TeeAssembler-2.0) by [AlexIsTheGuy](https://github.com/AlexIsTheGuy) and help from [Patiga](https://github.com/Patiga)'s [Tee Rendering documentation](https://github.com/heinrich5991/libtw2/blob/master/doc/tee_rendering.md). It is able to render any 0.6 skin from either a skin name or buffer.
+With inspiration from [TeeAssembler-2.0](https://github.com/AlexIsTheGuy/TeeAssembler-2.0) by [AlexIsTheGuy](https://github.com/AlexIsTheGuy) and help from [Patiga](https://github.com/Patiga)'s [Tee Rendering documentation](https://github.com/heinrich5991/libtw2/blob/master/doc/tee_rendering.md). It is able to render any 0.6 skin from either a skin name or image bytes (`Uint8Array`/`Buffer`).
 
 Example usage:
 
@@ -173,10 +210,10 @@ Example usage:
 import { TeeSkin6 } from 'ddnet';
 
 const mySkin = new TeeSkin6({ skinResource: '10Fox' });
-const rendered = await mySkin.render(); // Do something with the rendered skin buffer
+const rendered = await mySkin.render(); // PNG bytes (Buffer on Node.js, Uint8Array on web)
 
 // Or optionally, save it to a file by providing a file path
-await mySkin.render({ saveFilePath: 'my-skin.png' }); // Still returns a buffer
+await mySkin.render({ saveFilePath: 'my-skin.png' }); // Still returns PNG bytes (Node.js only for saveFilePath)
 ```
 
 _my-skin.png_
@@ -223,7 +260,7 @@ const rendered = await skin.render({
     feetTWcode: 1102450,
     eyesTWcode: 1441632
   }
-}); // Do something with the rendered skin buffer
+}); // PNG bytes (Buffer on Node.js, Uint8Array on web)
 
 // Or optionally, save it to a file by providing a file path
 // Tip: You can import and use the Color class to easily specify colors instead of pasting numbers
@@ -235,7 +272,7 @@ await skin.render({
     eyesTWcode: Color.from('#161414').to('tw')
   },
   saveFilePath: 'fox.png'
-}); // Still returns a buffer
+}); // Still returns PNG bytes (Node.js only for saveFilePath)
 ```
 
 _fox.png_
@@ -246,15 +283,22 @@ Other customizations remain the same between 0.6 and 0.7 skins such as the emote
 
 ## Cache
 
-Most classes cache results, this is done using the [keyv](https://www.npmjs.com/package/keyv) and [@keyv/sqlite](https://www.npmjs.com/package/@keyv/sqlite) packages. Cache data is stored in the `ddnet_cache.sqlite` file.
+Responses are cached in memory with a TTL using a dependency-free, runtime-independent store (no SQLite file is written). Caches live per process and are never shared across runtimes. `CacheManager` accepts an optional custom store as its third constructor argument if you need different storage.
 
-It's not really wise to mess with the cache, but there's a couple things you can do, mainly changing the TTL (Time-To-Live) of the cached items[\*]() the class is responsible for, and clearing different cache pools.
+Payloads are validated with their schemas _before_ being stored, so malformed responses are never cached. You can change the TTL for newly cached items and clear a class's cache:
+
+```ts
+Player.setTTL(60 * 60 * 1000); // 1 hour for newly cached entries
+await Player.clearCache();
+```
 
 <sub>\* _Applies to newly added items_</sub>
 
 ## Building
 
 For building this package yourself you will need the latest LTS version of Node.JS, and some knowledge of typescript. Package manager choice should not matter, but for smooth operations I recommend `pnpm`.
+
+The package runtime supports Node.js 20.9 or newer. The pinned `pnpm@10.33.0` used by the build scripts and CI requires Node.js 22.13 or newer (CI tests Node 22 and 24).
 
 First, clone the repository and navigate to it:
 
@@ -269,10 +313,11 @@ Install the dependencies with:
 $ pnpm install
 ```
 
-After that, you're ready to open up the project in your code editor of choice, or, if you don't wish to change anything, simply run the following command to build the project:
+After that, you're ready to open up the project in your code editor of choice, or, if you don't wish to change anything, build and test the project with:
 
 ```
 $ pnpm build
+$ pnpm test
 ```
 
 Additionaly you may re-build the `typedoc` documentation website with:

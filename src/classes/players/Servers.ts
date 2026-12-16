@@ -18,7 +18,17 @@ export enum ServerType {
   solo = 'Solo',
   race = 'Race',
   fun = 'Fun',
+  event = 'Event',
   unknown = 'UNKNOWN'
+}
+
+const SERVER_TYPE_VALUES = new Set<string>(Object.values(ServerType));
+
+/**
+ * Converts a raw server type string into a {@link ServerType}, falling back to {@link ServerType.unknown}.
+ */
+export function toServerType(value: string): ServerType {
+  return SERVER_TYPE_VALUES.has(value) ? (value as ServerType) : ServerType.unknown;
 }
 
 /**
@@ -89,6 +99,11 @@ export class Servers {
    * Fun server stats.
    */
   public [ServerType.fun]!: ServerStats;
+
+  /**
+   * Event server stats.
+   */
+  public [ServerType.event]!: ServerStats;
 
   constructor(data: ServerStats[]) {
     for (const k in ServerType) {

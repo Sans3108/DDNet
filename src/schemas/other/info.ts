@@ -30,7 +30,6 @@ export type _Info_Servers = z.infer<typeof _Schema_info_servers>;
  */
 export const _Schema_info = z.object({
   'servers': z.array(_Schema_info_servers),
-  'servers-kog': z.array(_Schema_info_servers),
   'communities': z.array(
     z.object({
       id: z.string(),

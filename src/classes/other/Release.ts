@@ -1,7 +1,7 @@
 import { getLatestFinishes, LatestFinishesFilters, ServerRegion, splitMappers, Tile } from '../../util.js';
 import { Map } from '../maps/Map.js';
 import { Mapper } from '../maps/Mapper.js';
-import { ServerType } from '../players/Servers.js';
+import { ServerType, toServerType } from '../players/Servers.js';
 import { Finish } from './Finish.js';
 
 /**
@@ -73,7 +73,7 @@ export class Release {
    */
   constructor(data: { type: string; name: string; website: string; thumbnail: string; web_preview: string; points: number; difficulty: number; mapper: string; releaseTimestamp: number; width: number; height: number; tiles: string[] }) {
     this.name = data.name;
-    this.type = !Object.values<string>(ServerType).includes(data.type) ? ServerType.unknown : (data.type as ServerType);
+    this.type = toServerType(data.type);
     this.url = data.website;
     this.thumbnailUrl = data.thumbnail;
     this.webPreviewUrl = data.web_preview;

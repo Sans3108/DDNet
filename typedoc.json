@@ -1,6 +1,6 @@
 {
   "$schema": "https://typedoc.org/schema.json",
-  "entryPoints": ["src/DDNet.ts", "src/Master.ts"],
+  "entryPoints": ["src/DDNet.ts", "src/Web.ts", "src/Master.ts", "src/WebMaster.ts"],
   "out": "./docs",
   "commentStyle": "jsdoc",
   "name": "DDNet",

@@ -58,14 +58,32 @@ export type ColorType = 'hex' | 'tw' | 'rgba' | 'hsla';
 export type RGBA_Color = { r: number; g: number; b: number; a: number };
 
 /**
+ * Input RGBA color; alpha is optional and defaults to opaque.
+ */
+export type RGBA_ColorInput = { r: number; g: number; b: number; a?: number };
+
+/**
  * Represents an HSLA color.
  */
 export type HSLA_Color = { h: number; s: number; l: number; a: number };
 
 /**
+ * Input HSLA color; alpha is optional and defaults to opaque.
+ */
+export type HSLA_ColorInput = { h: number; s: number; l: number; a?: number };
+
+/**
  * Represents a HEX color.
  */
 export type HEX_Color<T extends string> = AddHash<ValidateHexStr<T>>;
+
+/**
+ * Clamps an alpha value to the documented 0-1 range, defaulting to opaque.
+ */
+function normalizeAlpha(alpha: number | undefined): number {
+  if (alpha === undefined || !Number.isFinite(alpha)) return 1;
+  return Math.min(1, Math.max(0, alpha));
+}
 
 /**
  * Helper class to convert or pass around colors.
@@ -85,9 +103,10 @@ export class Color<T extends string> {
     /**
      * The RGBA color to convert.
      */
-    rgba: RGBA_Color
+    rgba: RGBA_ColorInput
   ): HSLA_Color {
-    let { r, g, b, a } = rgba;
+    let { r, g, b } = rgba;
+    const a = normalizeAlpha(rgba.a);
 
     r /= 255;
     g /= 255;
@@ -135,7 +154,7 @@ export class Color<T extends string> {
      * const col: RGBA_Color = { r: 169, g: 69, b: 42 }; // optionally add `a` for alpha
      * ```
      */
-    rgba: RGBA_Color
+    rgba: RGBA_ColorInput
   ): Color<string>;
   /**
    * Construct a new {@link Color} instance from an hsla color.
@@ -149,7 +168,7 @@ export class Color<T extends string> {
      * const col: HSLA_Color = { h: 169, s: 69, l: 42 }; // optionally add `a` for alpha
      * ```
      */
-    hsla: HSLA_Color
+    hsla: HSLA_ColorInput
   ): Color<string>;
   /**
    * Construct a new {@link Color} instance from a hex color.
@@ -168,7 +187,7 @@ export class Color<T extends string> {
      */
     hex: HEX_Color<T>
   ): Color<string>;
-  public static from<T extends string>(input: HEX_Color<T> | number | RGBA_Color | HSLA_Color): Color<string> {
+  public static from<T extends string>(input: HEX_Color<T> | number | RGBA_ColorInput | HSLA_ColorInput): Color<string> {
     //@ts-expect-error
     return new Color(input);
   }
@@ -194,7 +213,7 @@ export class Color<T extends string> {
      * const col: RGBA_Color = { r: 169, g: 69, b: 42 }; // optionally add `a` for alpha
      * ```
      */
-    rgba: RGBA_Color
+    rgba: RGBA_ColorInput
   );
   /**
    * Construct a new {@link Color} instance from an hsla color.
@@ -208,7 +227,7 @@ export class Color<T extends string> {
      * const col: HSLA_Color = { h: 169, s: 69, l: 42 }; // optionally add `a` for alpha
      * ```
      */
-    hsla: HSLA_Color
+    hsla: HSLA_ColorInput
   );
   /**
    * Construct a new {@link Color} instance from a hex color.
@@ -227,7 +246,7 @@ export class Color<T extends string> {
      */
     hex: HEX_Color<T>
   );
-  public constructor(input: HEX_Color<T> | number | RGBA_Color | HSLA_Color) {
+  public constructor(input: HEX_Color<T> | number | RGBA_ColorInput | HSLA_ColorInput) {
     switch (typeof input) {
       case 'string': {
         let hex = input.slice(1);
@@ -244,7 +263,7 @@ export class Color<T extends string> {
         const r = parseInt(hex.slice(0, 2), 16);
         const g = parseInt(hex.slice(2, 4), 16);
         const b = parseInt(hex.slice(4, 6), 16);
-        const a = parseInt(hex.slice(6, 8), 16);
+        const a = parseInt(hex.slice(6, 8), 16) / 255;
 
         this.color = Color.RGBA_to_HSLA({ r, g, b, a });
 
@@ -282,7 +301,7 @@ export class Color<T extends string> {
     }
 
     if ('h' in input) {
-      this.color = input;
+      this.color = { ...input, a: normalizeAlpha(input.a) };
       return;
     }
   }
@@ -295,15 +314,18 @@ export class Color<T extends string> {
     switch (format) {
       case 'hex': {
         const { r, g, b, a } = this.to('rgba');
-        const toHex = (v: number) => v.toString(16).padStart(2, '0');
-        return `#${toHex(r)}${toHex(g)}${toHex(b)}${toHex(a ?? 255)}`;
+        const toHex = (v: number) =>
+          Math.max(0, Math.min(255, Math.round(v)))
+            .toString(16)
+            .padStart(2, '0');
+        return `#${toHex(r)}${toHex(g)}${toHex(b)}${toHex(a * 255)}`;
       }
       case 'tw': {
         const { h, s, l, a } = this.color;
         const byteH = Math.round((h / 360) * 255);
         const byteS = Math.round((s / 100) * 255);
         const byteL = Math.round((l / 100) * 255);
-        const byteA = a !== undefined && a < 1 ? Math.round(a * 255) : 0;
+        const byteA = Math.round(a * 255);
         return (byteA << 24) | (byteH << 16) | (byteS << 8) | byteL;
       }
       case 'rgba': {

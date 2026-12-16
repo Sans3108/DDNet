@@ -1,21 +1,35 @@
 {
   "name": "ddnet",
-  "version": "0.10.4",
-  "description": "A typescript npm package for interacting with data from ddnet.org",
-  "main": "dist/DDNet.js",
+  "version": "1.0.0-beta.1",
+  "description": "A runtime-independent TypeScript package for interacting with data from ddnet.org",
+  "main": "./dist/DDNet.js",
   "exports": {
-    ".": "./dist/DDNet.js",
-    "./master": "./dist/Master.js"
+    ".": {
+      "types": "./dist/DDNet.d.ts",
+      "browser": "./dist/Web.js",
+      "default": "./dist/DDNet.js"
+    },
+    "./web": {
+      "types": "./dist/Web.d.ts",
+      "default": "./dist/Web.js"
+    },
+    "./master": {
+      "types": "./dist/Master.d.ts",
+      "browser": "./dist/WebMaster.js",
+      "default": "./dist/Master.js"
+    },
+    "./package.json": "./package.json"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9"
   },
   "scripts": {
-    "build": "pnpm cleanup && tsc --project tsconfig.json",
+    "build": "rimraf dist && tsc --project tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs",
     "typedoc": "typedoc",
     "cleanup": "rimraf dist",
     "prettier": "prettier . --write",
-    "dev": "pnpm build && node --enable-source-maps dist/DDNet.js"
+    "dev": "npm run build && node --enable-source-maps dist/DDNet.js"
   },
   "keywords": [
     "ddnet",
@@ -39,7 +53,8 @@
   },
   "funding": "https://ko-fi.com/sansy",
   "files": [
-    "dist/**/*"
+    "dist/**/*",
+    "CHANGELOG.md"
   ],
   "devDependencies": {
     "@types/node": "^25",
@@ -50,28 +65,18 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "@keyv/sqlite": "^4.0.8",
-    "axios": "^1.15.2",
-    "keyv": "^5.6.0",
-    "sharp": "^0.34.5",
-    "zod": "^4.3.6"
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
   },
-  "types": "dist/DDNet.d.ts",
+  "types": "./dist/DDNet.d.ts",
   "packageManager": "pnpm@10.33.0",
   "pnpm": {
     "onlyBuiltDependencies": [
-      "sharp",
-      "sqlite3"
-    ],
-    "overrides": {
-      "tar@<7.5.7": ">=7.5.7",
-      "tar@<=7.5.2": ">=7.5.3",
-      "tar@<7.5.8": ">=7.5.8",
-      "@tootallnate/once@<3.0.1": ">=3.0.1",
-      "tar@<=7.5.9": ">=7.5.10",
-      "tar@<=7.5.10": ">=7.5.11",
-      "tar@<=7.5.3": ">=7.5.4",
-      "follow-redirects@<=1.15.11": ">=1.16.0"
-    }
-  }
+      "sharp"
+    ]
+  },
+  "sideEffects": [
+    "dist/platform/node/register.js",
+    "dist/platform/web/register.js"
+  ]
 }

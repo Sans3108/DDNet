@@ -1,13 +1,53 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { _MapsJson, _Schema_maps_json } from '../../schemas/maps/json.js';
 import { _Schema_maps_query } from '../../schemas/maps/query.js';
 import { DDNetError, LatestFinishesFilters, ServerRegion, Tile, dePythonifyTime, getLatestFinishes, splitMappers, timeString } from '../../util.js';
+import { mapDataUrl, mapSearchUrl, mapWebsiteUrlWithRegion } from '../../internal/endpoints.js';
+import { fetchCachedJson } from '../../internal/http.js';
+import { deslugify, safeDecodeURIComponent } from '../../internal/slugs.js';
 import { CacheManager } from '../other/CacheManager.js';
 import { Finish } from '../other/Finish.js';
 import { Player } from '../players/Player.js';
-import { ServerType } from '../players/Servers.js';
+import { ServerType, toServerType } from '../players/Servers.js';
 import { Mapper } from './Mapper.js';
 import { MaxFinish } from './MaxFinish.js';
+
+function isServerRegion(value: string): value is ServerRegion {
+  return Object.values<string>(ServerRegion).includes(value);
+}
+
+/**
+ * Resolves a map name, website URL or API URL into the API request URL and
+ * the rank source encoded by that input.
+ */
+function resolveMapRequest(nameOrUrl: string, rankSource?: ServerRegion | null): { url: string; rankSource: ServerRegion | null } {
+  const hasExplicitRankSource = rankSource !== undefined;
+
+  if (nameOrUrl.startsWith('https://ddnet.org/maps/')) {
+    const inputUrl = new URL(nameOrUrl);
+
+    if (inputUrl.searchParams.has('json')) {
+      const country = inputUrl.searchParams.get('country')?.toUpperCase();
+      const urlRankSource = country && isServerRegion(country) ? country : null;
+      const effectiveRankSource = hasExplicitRankSource ? rankSource : urlRankSource;
+      const mapName = inputUrl.searchParams.get('json') ?? '';
+
+      return { url: mapDataUrl(mapName, effectiveRankSource), rankSource: effectiveRankSource };
+    }
+
+    const segments = inputUrl.pathname.split('/').filter(Boolean);
+    if (segments[0] === 'maps' && segments.length >= 2) {
+      const slug = safeDecodeURIComponent(segments[segments.length - 1]);
+      const mapName = deslugify(slug);
+      const regionSegment = segments.length >= 3 ? segments[segments.length - 2].toUpperCase() : undefined;
+      const urlRankSource = regionSegment && isServerRegion(regionSegment) ? regionSegment : null;
+      const effectiveRankSource = hasExplicitRankSource ? rankSource : urlRankSource;
+
+      return { url: mapDataUrl(mapName, effectiveRankSource), rankSource: effectiveRankSource };
+    }
+  }
+
+  return { url: mapDataUrl(nameOrUrl, rankSource), rankSource: rankSource ?? null };
+}
 
 /**
  * Represents a DDNet map.
@@ -200,7 +240,7 @@ export class Map {
      * The region to pull ranks from. Omit for global ranks.
      *
      * @remarks
-     * Ignored if map url is used instead of map name.
+     * When a map URL is used, its region is inferred automatically unless this option is provided.
      */
     rankSource?: ServerRegion | null,
     /**
@@ -208,78 +248,16 @@ export class Map {
      */
     bypassCache = false
   ): Promise<Map> {
-    const response = await this.makeRequest(nameOrUrl, rankSource, bypassCache);
+    const { url, rankSource: effectiveRankSource } = resolveMapRequest(nameOrUrl, rankSource);
+    const data = await fetchCachedJson({
+      url,
+      schema: _Schema_maps_json,
+      cache: this.cache,
+      force: bypassCache,
+      errorMessage: 'An error has occurred while fetching the map data from ddnet.org!'
+    });
 
-    if (response instanceof DDNetError) throw response;
-
-    const parsed = this.parseObject(response.data);
-
-    if (!parsed.success) throw parsed.error;
-
-    return new this(parsed.data, rankSource ?? null);
-  }
-
-  /**
-   * Parse an object using the {@link _Schema_maps_json map raw data zod schema}.
-   */
-  private static parseObject(
-    /**
-     * The object to be parsed.
-     */
-    data: object
-  ): { success: true; data: _MapsJson } | { success: false; error: DDNetError } {
-    const parsed = _Schema_maps_json.safeParse(data);
-
-    if (parsed.success) return { success: true, data: parsed.data };
-
-    return { success: false, error: new DDNetError(parsed.error.message, parsed.error) };
-  }
-
-  /**
-   * Fetch the map data from the API.
-   */
-  private static async makeRequest(
-    /**
-     * The name or url of the map.
-     */
-    nameOrUrl: string,
-    /**
-     * The region to pull ranks from. Omit for global ranks.
-     *
-     * @remarks
-     * Ignored if map url is used instead of map name.
-     */
-    rankSource?: ServerRegion | null,
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<{ data: object; fromCache: boolean } | DDNetError> {
-    let url = nameOrUrl.startsWith('https://ddnet.org/maps/') ? nameOrUrl : `https://ddnet.org/maps/?json=${encodeURIComponent(nameOrUrl)}`;
-
-    if (rankSource && nameOrUrl !== url) {
-      url += `&country=${rankSource}`;
-    }
-
-    if (!force) {
-      if (await this.cache.has(url)) {
-        const data = await this.cache.get(url);
-
-        if (data) return { data, fromCache: true };
-      }
-    }
-
-    const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching the map data from ddnet.org!', err));
-
-    if (response instanceof DDNetError) return response;
-
-    const data = response.data;
-
-    if (typeof data === 'string') return new DDNetError(`Invalid response!`, data);
-
-    await this.cache.set(url, data);
-
-    return { data, fromCache: false };
+    return new this(data, effectiveRankSource);
   }
 
   /**
@@ -298,15 +276,12 @@ export class Map {
     this.#rawData = rawData;
     this.rankSource = rankSource;
 
-    this.url = this.#rawData.website;
-    if (this.rankSource) {
-      this.url = this.url.replace('/maps/', `/maps/${this.rankSource.toLowerCase()}/`);
-    }
+    this.url = this.rankSource ? mapWebsiteUrlWithRegion(this.#rawData.website, this.rankSource) : this.#rawData.website;
 
     this.name = this.#rawData.name;
     this.thumbnailUrl = this.#rawData.thumbnail;
     this.webPreviewUrl = this.#rawData.web_preview;
-    this.type = !Object.values<string>(ServerType).includes(this.#rawData.type) ? ServerType.unknown : (this.#rawData.type as ServerType);
+    this.type = toServerType(this.#rawData.type);
     this.points = this.#rawData.points;
     this.difficulty = this.#rawData.difficulty;
     this.mappers = splitMappers(this.#rawData.mapper).map(mapperName => new Mapper({ name: mapperName }));
@@ -365,15 +340,21 @@ export class Map {
    * Refresh the data for this map.
    */
   public async refresh(): Promise<this> {
-    const data = await Map.makeRequest(this.name, this.rankSource, true);
+    const { url, rankSource } = resolveMapRequest(this.name, this.rankSource);
 
-    if (data instanceof DDNetError) throw new DDNetError(`Failed to refresh ${this}`, data);
+    try {
+      const data = await fetchCachedJson({
+        url,
+        schema: _Schema_maps_json,
+        cache: Map.cache,
+        force: true,
+        errorMessage: 'An error has occurred while fetching the map data from ddnet.org!'
+      });
 
-    const parsed = Map.parseObject(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to refresh ${this}`, parsed.error);
-
-    return this.populate(parsed.data, this.rankSource);
+      return this.populate(data, rankSource);
+    } catch (error) {
+      throw new DDNetError(`Failed to refresh map ${this.name}`, error);
+    }
   }
 
   /**
@@ -405,28 +386,28 @@ export class Map {
         type: ServerType;
         name: string;
         toMap: () => Promise<Map>;
-        latestFinishes: (filters: LatestFinishesFilters) => Promise<Finish[]>;
+        latestFinishes: (filters?: LatestFinishesFilters) => Promise<Finish[]>;
       }[]
     | null
   > {
-    const data = await Map.makeRequest(`https://ddnet.org/maps/?query=${encodeURIComponent(value)}`, null, force);
+    const data = await fetchCachedJson({
+      url: mapSearchUrl(value),
+      schema: _Schema_maps_query,
+      cache: Map.cache,
+      force,
+      errorMessage: 'An error has occurred while fetching the map data from ddnet.org!'
+    });
 
-    if (data instanceof DDNetError) throw data;
+    if (data.length === 0) return null;
 
-    const parsed = _Schema_maps_query.safeParse(data.data);
-
-    if (!parsed.success) throw new DDNetError(`Failed to parse received data.`, parsed.error);
-
-    if (parsed.data.length === 0) return null;
-
-    return parsed.data.map(map => ({
+    return data.map(map => ({
       name: map.name,
       mappers: splitMappers(map.mapper).map(mapperName => ({
         name: mapperName.trim(),
         toMapper: () => new Mapper({ name: mapperName.trim() }),
         toPlayer: async () => await Player.new(mapperName.trim())
       })),
-      type: !Object.values<string>(ServerType).includes(map.type) ? ServerType.unknown : (map.type as ServerType),
+      type: toServerType(map.type),
       toMap: async () => await Map.new(map.name, rankSource),
       latestFinishes: async filters => await Map.getLatestFinishes(map.name, filters)
     }));

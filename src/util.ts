@@ -1,24 +1,13 @@
-import axios, { AxiosError, AxiosResponse } from 'axios';
 import { Finish } from './classes/other/Finish.js';
 import { _Schema_maps_latest } from './schemas/maps/latest.js';
 import { ServerType } from './classes/players/Servers.js';
+import { DDNetError } from './internal/errors.js';
+import { slugify } from './internal/slugs.js';
+import { latestFinishesUrl } from './internal/endpoints.js';
+import { fetchJson } from './internal/http.js';
 
-/**
- * Wrapper class for library errors, used as a catch-all and to provide context.
- */
-export class DDNetError extends Error {
-  constructor(reason?: string, context?: unknown) {
-    super(reason ?? 'No error message provided, see cause for more info.', {
-      cause: context
-    });
-
-    this.name = 'DDNetError';
-
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, DDNetError);
-    }
-  }
-}
+export { DDNetError } from './internal/errors.js';
+export { slugify } from './internal/slugs.js';
 
 /**
  * Deep Required type
@@ -65,12 +54,16 @@ export function timeString(
     centiSecondsDisplayBehavior?: boolean | 'auto';
   }
 ): string {
-  if (totalSeconds < 0) return '--:--';
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '--:--';
 
-  const h = Math.floor(totalSeconds / 3600);
-  const m = Math.floor((totalSeconds % 3600) / 60);
-  const s = Math.floor(totalSeconds % 60);
-  const cs = Math.round((totalSeconds - Math.floor(totalSeconds)) * 100);
+  // Round once at centisecond precision so values such as 59.999 carry over
+  // into the next second/minute/hour instead of producing 100 centiseconds.
+  const totalCentiseconds = Math.round(Number((totalSeconds * 100).toFixed(6)));
+  const cs = totalCentiseconds % 100;
+  const totalWholeSeconds = Math.floor(totalCentiseconds / 100);
+  const h = Math.floor(totalWholeSeconds / 3600);
+  const m = Math.floor(totalWholeSeconds / 60) % 60;
+  const s = totalWholeSeconds % 60;
 
   const pad = (n: number) => (n < 10 ? '0' : '') + n;
 
@@ -95,27 +88,56 @@ export function timeString(
   return base + csString;
 }
 
+const NAIVE_DATETIME_PATTERN = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?$/;
+
+let berlinDateTimeFormat: Intl.DateTimeFormat | undefined;
+
 /**
- * Slugifies a name to safely use it in a url.
- *
- * @see
- * https://github.com/ddnet/ddnet-scripts/blob/master/servers/scripts/ddnet.py#L185
+ * Returns the offset of Europe/Berlin from UTC at the provided UTC timestamp.
  */
-export function slugify(name: string): string {
-  const x: string = '[\t !"#$%&\'()*\\-/<=>?@[\\]^_`{|},.:]+';
-  let string: string = '';
-  for (const c of name) {
-    if (c.match(x) || c.charCodeAt(0) >= 128) {
-      string += `-${c.charCodeAt(0)}-`;
-    } else {
-      string += c;
-    }
-  }
-  return string;
+function getBerlinOffsetMs(utcMilliseconds: number): number {
+  berlinDateTimeFormat ??= new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23'
+  });
+
+  const parts = berlinDateTimeFormat.formatToParts(new Date(utcMilliseconds));
+  const getPart = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find(part => part.type === type)?.value);
+  const wallClockAsUtc = Date.UTC(getPart('year'), getPart('month') - 1, getPart('day'), getPart('hour'), getPart('minute'), getPart('second'));
+
+  return wallClockAsUtc - Math.floor(utcMilliseconds / 1000) * 1000;
+}
+
+/**
+ * Parses a timezone-less datetime string as Europe/Berlin time, matching the
+ * ddnet.org release API.
+ */
+function parseBerlinDateTime(value: string): number {
+  const match = NAIVE_DATETIME_PATTERN.exec(value);
+  if (!match) return NaN;
+
+  const [, year, month, day, hour, minute, second = '0', fraction = '0'] = match;
+  const milliseconds = Number(fraction.padEnd(3, '0').slice(0, 3));
+  const wallClockAsUtc = Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second), milliseconds);
+
+  // Resolve the offset twice to stay correct across DST transitions.
+  let timestamp = wallClockAsUtc - getBerlinOffsetMs(wallClockAsUtc);
+  timestamp = wallClockAsUtc - getBerlinOffsetMs(timestamp);
+
+  return timestamp;
 }
 
 /**
  * Converts a python datetime string or timestamp into a valid javascript timestamp.
+ *
+ * @remarks
+ * Naive datetimes are parsed as Europe/Berlin time; ambiguous fall-back times resolve to standard time.
  */
 export function dePythonifyTime(
   /**
@@ -123,14 +145,20 @@ export function dePythonifyTime(
    */
   time: number | string
 ): number {
-  if (typeof time === 'string') return new Date(time).getTime();
+  if (typeof time === 'string') {
+    const trimmed = time.trim();
 
-  const d = new Date(time);
+    if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) return dePythonifyTime(Number(trimmed));
+    if (NAIVE_DATETIME_PATTERN.test(trimmed)) return parseBerlinDateTime(trimmed);
 
-  // hacky fix
-  if (d.getFullYear() < 2000) return new Date(time * 1000).getTime();
+    return new Date(trimmed).getTime();
+  }
 
-  return d.getTime();
+  if (!Number.isFinite(time)) return NaN;
+
+  // ddnet.org reports Unix timestamps in seconds, while callers may also pass
+  // JavaScript millisecond timestamps. 1e11 seconds is year 5138.
+  return Math.abs(time) < 100_000_000_000 ? time * 1000 : time;
 }
 
 /**
@@ -555,11 +583,9 @@ export function getImageUrl<T extends 'region' | 'country' | 'tile'>(eMem: Serve
  * https://github.com/ddnet/ddnet-scripts/blob/8e0909edbeb5d7a6446349dc66a3beb0f5ddccc7/servers/scripts/ddnet.py#L213
  */
 export function splitMappers(mapperNames: string): string[] {
-  let names: string[] = mapperNames.split(', ');
-  if (names.length) {
-    names = names.slice(0, -1).concat(names[names.length - 1].split(' & '));
-  }
-  return names;
+  const names = mapperNames.split(', ');
+  const last = names.pop() ?? '';
+  return [...names, ...last.split(' & ')].map(name => name.trim()).filter(name => name.length > 0);
 }
 
 /**
@@ -584,7 +610,8 @@ export function calculatePoints(type: ServerType, stars: number): number {
     [ServerType.solo]: [4, 0],
     [ServerType.race]: [2, 0],
     [ServerType.fun]: [0, 0],
-    [ServerType.unknown]: [-1, -1]
+    [ServerType.event]: [4, 0],
+    [ServerType.unknown]: [1, 0]
   };
 
   const [multiplier, offset] = multiplierAndOffsetMap[type];
@@ -636,23 +663,11 @@ export async function getLatestFinishes(
   filters?: LatestFinishesFilters
 ): Promise<Finish[]> {
   const { region, serverType } = filters ?? {};
-
-  let url = `https://ddnet.org/maps/?latest=1`;
-
-  if (region) url += `&country=${region}`;
-  if (serverType) url += `&server=${serverType}`;
-
-  const response = await axios.get<object | string, AxiosResponse<object | string>>(url).catch((err: AxiosError) => new DDNetError('An error has occurred while fetching the map data from ddnet.org!', err));
-
-  if (response instanceof DDNetError) throw response;
-
-  const responseData = response.data;
-
-  if (typeof responseData === 'string') throw new DDNetError(`Invalid response!`, responseData);
-
+  const url = latestFinishesUrl({ region, serverType });
+  const responseData = await fetchJson(url, { errorMessage: 'An error has occurred while fetching the map data from ddnet.org!' });
   const parsed = _Schema_maps_latest.safeParse(responseData);
 
-  if (!parsed.success) throw new DDNetError(parsed.error.message, parsed.error);
+  if (!parsed.success) throw new DDNetError('Failed to parse received data.', parsed.error);
 
   const { data } = parsed;
 
