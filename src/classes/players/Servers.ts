@@ -18,6 +18,7 @@ export enum ServerType {
   solo = 'Solo',
   race = 'Race',
   fun = 'Fun',
+  event = 'Event',
   unknown = 'UNKNOWN'
 }
 
@@ -89,6 +90,11 @@ export class Servers {
    * Fun server stats.
    */
   public [ServerType.fun]!: ServerStats;
+
+  /**
+   * Event server stats.
+   */
+  public [ServerType.event]!: ServerStats;
 
   constructor(data: ServerStats[]) {
     for (const k in ServerType) {
