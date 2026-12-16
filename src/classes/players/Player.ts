@@ -47,7 +47,7 @@ function getPlayerRequestUrl(nameOrUrl: string): string {
  * const coolGuy = await Player.new('Sans3108');
  *
  * console.log(coolGuy.favoriteServer); // "GER"
- * console.log(coolGuy.globalLeaderboard.completionist.points); // 2727
+ * console.log(coolGuy.globalLeaderboard.completionist?.points); // 2727
  * ```
  */
 export class Player {
@@ -242,13 +242,14 @@ export class Player {
     this.name = this.#rawData.player;
     this.url = `https://ddnet.org/players/${encodeURIComponent(this.name)}`;
 
-    if (!this.#rawData.points.rank) throw new DDNetError('Player points assumption turned out to be null.');
-
     this.globalLeaderboard = new GlobalLeaderboard({
-      completionist: {
-        placement: this.#rawData.points.rank,
-        points: this.#rawData.points.points
-      },
+      completionist:
+        this.#rawData.points.rank === null ?
+          null
+        : {
+            placement: this.#rawData.points.rank,
+            points: this.#rawData.points.points
+          },
       completionistLastMonth:
         'points' in this.#rawData.points_last_month ?
           {

@@ -21,9 +21,9 @@ export const _Schema_releases = z.array(
     difficulty: z.number(),
     mapper: z.string(),
     release: z.string(),
-    width: z.number(),
-    height: z.number(),
-    tiles: z.array(z.string())
+    width: z.number().optional(),
+    height: z.number().optional(),
+    tiles: z.array(z.string()).optional()
   })
 );
 

@@ -114,6 +114,8 @@ export class Mapper {
         if (data) {
           const parsed = parse(data);
 
+          if (parsed.length === 0) return null;
+
           return parsed.map(mapper => ({
             name: mapper.mapper,
             mapCount: mapper.num_maps,
@@ -135,6 +137,8 @@ export class Mapper {
     await this.cache.set(url, data);
 
     const parsed = parse(data);
+
+    if (parsed.length === 0) return null;
 
     return parsed.map(mapper => ({
       name: mapper.mapper,
