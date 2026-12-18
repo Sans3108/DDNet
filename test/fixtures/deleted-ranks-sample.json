@@ -1,0 +1,23 @@
+[
+  {
+    "map": "run_WARmoepopo",
+    "time": 29.02,
+    "timestamp": 1797515027,
+    "country": "RUS",
+    "deleted_at": 1797515704
+  },
+  {
+    "map": "AiP-Gores",
+    "time": 120.78,
+    "timestamp": 1738387776,
+    "country": "RUS",
+    "deleted_at": 1797353855
+  },
+  {
+    "map": "AiP-Gores",
+    "time": 109.86,
+    "timestamp": 1797266917,
+    "country": "GER",
+    "deleted_at": 1797267078
+  }
+]

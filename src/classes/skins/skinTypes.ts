@@ -10,6 +10,20 @@ export type D2Required<T extends object> = Required<{
 /**
  * Tee skin options
  */
+/**
+ * A source that can resolve a named 0.6 skin to a PNG URL.
+ */
+export interface SkinSource {
+  /**
+   * Stable identifier for diagnostics and cache keys.
+   */
+  id: string;
+  /**
+   * Builds the PNG URL for a raw (unencoded) skin name.
+   */
+  buildUrl(name: string): string;
+}
+
 export interface TeeSkin6Options {
   /**
    * The resource to use, pass a Uint8Array/Buffer for loading local custom skins, otherwise a skin name.
@@ -19,15 +33,40 @@ export interface TeeSkin6Options {
    */
   skinResource?: string | Uint8Array;
   /**
-   * The url to query in case {@link skinResource} is a string.
-   *
-   * @remarks
-   * The "/" at the end of the url is important.
-   *
-   * @default
-   * "https://skins.scrumplex.net/skin/"
+   * Explicit single-source base URL for named skins. When provided, this
+   * overrides {@link skinSources} and only this source is queried.
    */
   skinDbUrl?: string;
+  /**
+   * Ordered fallback sources for named skins. Defaults to the built-in
+   * reliability-ordered chain (official DDNet community skins first).
+   */
+  skinSources?: readonly SkinSource[];
+  /**
+   * Per-source timeout in milliseconds.
+   *
+   * @default 5000
+   */
+  timeoutMs?: number;
+  /**
+   * Whether to try later sources after provider errors (network failures,
+   * timeouts, HTTP errors other than 400/404/410 and invalid image responses).
+   * Missing skins (400/404/410) always fall through to the next source.
+   *
+   * @default true
+   */
+  fallbackOnError?: boolean;
+}
+
+/**
+ * Fully resolved {@link TeeSkin6} options.
+ */
+export interface ResolvedTeeSkin6Options {
+  skinResource: string | Uint8Array;
+  skinDbUrl: string | null;
+  skinSources: readonly SkinSource[];
+  timeoutMs: number;
+  fallbackOnError: boolean;
 }
 
 /**
@@ -137,12 +176,29 @@ export interface TeeSkin7Options {
   decoration?: Asset<'decoration'> | null;
   feet?: Asset<'feet'>;
   eyes?: Asset<'eyes'>;
+  /**
+   * Base URL serving `<part>/<name>.png` 0.7 assets. A trailing slash is added
+   * automatically when missing.
+   */
+  baseUrl?: string;
+  /**
+   * Per-part request timeout in milliseconds.
+   *
+   * @default 5000
+   */
+  timeoutMs?: number;
 }
 
 /**
  * Skin rendering options
  */
 export interface TeeSkinRenderOptions {
+  /**
+   * Ignore cached skin PNG responses and fetch fresh assets.
+   *
+   * @default false
+   */
+  force?: boolean;
   /**
    * The eye variant to render with.
    *
@@ -187,6 +243,9 @@ export interface TeeSkinRenderOptions {
   saveFilePath?: string | null;
   /**
    * The size in pixels of the final image.
+   *
+   * @remarks
+   * Must be a positive number no greater than 1024 to bound render memory use.
    *
    * @default
    * 96

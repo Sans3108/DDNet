@@ -1,5 +1,6 @@
 /**
- * Web-compatible entry point for interacting with DDNet data and rendering skins.
+ * Web-compatible implementation selected by bundlers through the `browser`
+ * export condition. It exposes the same public API as the Node.js entry.
  *
  * @packageDocumentation
  */

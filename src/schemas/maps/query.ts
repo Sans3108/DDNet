@@ -7,8 +7,6 @@ import { z } from 'zod';
  *
  * @see
  * [maps.py](https://github.com/ddnet/ddnet-scripts/blob/master/servers/scripts/maps.py)
- *
- * @internal
  */
 export const _Schema_maps_query = z.array(
   z.object({
@@ -20,7 +18,5 @@ export const _Schema_maps_query = z.array(
 
 /**
  * Map query array type, inferred from {@link _Schema_maps_query}
- *
- * @internal
  */
 export type _MapsQuery = z.infer<typeof _Schema_maps_query>;

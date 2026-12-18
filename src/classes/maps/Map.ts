@@ -1,52 +1,28 @@
 import { _MapsJson, _Schema_maps_json } from '../../schemas/maps/json.js';
 import { _Schema_maps_query } from '../../schemas/maps/query.js';
-import { DDNetError, LatestFinishesFilters, ServerRegion, Tile, dePythonifyTime, getLatestFinishes, splitMappers, timeString } from '../../util.js';
-import { mapDataUrl, mapSearchUrl, mapWebsiteUrlWithRegion } from '../../internal/endpoints.js';
+import { DDNetError, LatestFinishesFilters, ServerRegion, Tile, dePythonifyTime, getLatestFinishes, timeString } from '../../util.js';
+import { mapSearchUrl, mapWebsiteUrlWithRegion } from '../../internal/endpoints.js';
+import { isEmptyObject, wrapError } from '../../internal/errors.js';
 import { fetchCachedJson } from '../../internal/http.js';
-import { deslugify, safeDecodeURIComponent } from '../../internal/slugs.js';
+import type { MapRequestOptions, RequestOptions } from '../../options.js';
 import { CacheManager } from '../other/CacheManager.js';
 import { Finish } from '../other/Finish.js';
 import { Player } from '../players/Player.js';
 import { ServerType, toServerType } from '../players/Servers.js';
-import { Mapper } from './Mapper.js';
+import { Mapper, parseMappers } from './Mapper.js';
 import { MaxFinish } from './MaxFinish.js';
-
-function isServerRegion(value: string): value is ServerRegion {
-  return Object.values<string>(ServerRegion).includes(value);
-}
+import { buildMapFinishes, buildMapTeamFinishes, buildMapTiles, buildMaxFinishes } from './mapBuilders.js';
+import { resolveMapRequest } from './mapRequest.js';
 
 /**
- * Resolves a map name, website URL or API URL into the API request URL and
- * the rank source encoded by that input.
+ * A map returned by {@link Map.search}.
  */
-function resolveMapRequest(nameOrUrl: string, rankSource?: ServerRegion | null): { url: string; rankSource: ServerRegion | null } {
-  const hasExplicitRankSource = rankSource !== undefined;
-
-  if (nameOrUrl.startsWith('https://ddnet.org/maps/')) {
-    const inputUrl = new URL(nameOrUrl);
-
-    if (inputUrl.searchParams.has('json')) {
-      const country = inputUrl.searchParams.get('country')?.toUpperCase();
-      const urlRankSource = country && isServerRegion(country) ? country : null;
-      const effectiveRankSource = hasExplicitRankSource ? rankSource : urlRankSource;
-      const mapName = inputUrl.searchParams.get('json') ?? '';
-
-      return { url: mapDataUrl(mapName, effectiveRankSource), rankSource: effectiveRankSource };
-    }
-
-    const segments = inputUrl.pathname.split('/').filter(Boolean);
-    if (segments[0] === 'maps' && segments.length >= 2) {
-      const slug = safeDecodeURIComponent(segments[segments.length - 1]);
-      const mapName = deslugify(slug);
-      const regionSegment = segments.length >= 3 ? segments[segments.length - 2].toUpperCase() : undefined;
-      const urlRankSource = regionSegment && isServerRegion(regionSegment) ? regionSegment : null;
-      const effectiveRankSource = hasExplicitRankSource ? rankSource : urlRankSource;
-
-      return { url: mapDataUrl(mapName, effectiveRankSource), rankSource: effectiveRankSource };
-    }
-  }
-
-  return { url: mapDataUrl(nameOrUrl, rankSource), rankSource: rankSource ?? null };
+export interface MapSearchResult {
+  name: string;
+  mappers: { name: string; toMapper: () => Mapper; toPlayer: (options?: RequestOptions) => Promise<Player> }[];
+  type: ServerType;
+  toMap: (options?: MapRequestOptions) => Promise<Map>;
+  latestFinishes: (filters?: LatestFinishesFilters) => Promise<Finish[]>;
 }
 
 /**
@@ -179,16 +155,18 @@ export class Map {
   public maxFinishes!: MaxFinish[];
 
   /**
-   * The average finish time of this map in seconds.
+   * The average finish time of this map in seconds, or `null` when the map has
+   * no recorded finishes. Uses `average_time` when provided, falling back to
+   * `median_time` for older upstream payloads.
    */
-  public averageTimeSeconds!: number;
+  public averageTimeSeconds!: number | null;
 
   /**
-   * String formatted average finish time.
+   * String formatted average finish time, or `null` when unavailable.
    *
    * @example "03:23"
    */
-  public averageTimeString!: string;
+  public averageTimeString!: string | null;
 
   /**
    * Timestamp for the first recorded finish on this map.
@@ -213,7 +191,7 @@ export class Map {
 
   /**
    * Create a new instance of {@link Map} from API data.
-   * Not intended to be used, use {@link new Map.new} instead.
+   * Not intended to be used, use {@link Map.new} instead.
    */
   private constructor(
     /**
@@ -230,6 +208,8 @@ export class Map {
 
   /**
    * Fetch, parse and construct a new {@link Map} instance.
+   *
+   * @throws A {@link DDNetError} with code `NOT_FOUND` when the map does not exist.
    */
   public static async new(
     /**
@@ -237,27 +217,24 @@ export class Map {
      */
     nameOrUrl: string,
     /**
-     * The region to pull ranks from. Omit for global ranks.
-     *
-     * @remarks
-     * When a map URL is used, its region is inferred automatically unless this option is provided.
+     * Request options. When a map URL is used, its region is inferred
+     * automatically unless `rankSource` is provided.
      */
-    rankSource?: ServerRegion | null,
-    /**
-     * Wether to bypass the map data cache.
-     */
-    bypassCache = false
+    options: MapRequestOptions = {}
   ): Promise<Map> {
-    const { url, rankSource: effectiveRankSource } = resolveMapRequest(nameOrUrl, rankSource);
+    const { url, rankSource } = resolveMapRequest(nameOrUrl, options);
     const data = await fetchCachedJson({
       url,
       schema: _Schema_maps_json,
+      label: 'map',
       cache: this.cache,
-      force: bypassCache,
-      errorMessage: 'An error has occurred while fetching the map data from ddnet.org!'
+      force: options.force,
+      isNotFound: isEmptyObject,
+      notFoundMessage: `Map "${nameOrUrl}" was not found on ddnet.org.`,
+      errorMessage: 'Failed to fetch map data from ddnet.org.'
     });
 
-    return new this(data, effectiveRankSource);
+    return new this(data, rankSource);
   }
 
   /**
@@ -276,62 +253,30 @@ export class Map {
     this.#rawData = rawData;
     this.rankSource = rankSource;
 
-    this.url = this.rankSource ? mapWebsiteUrlWithRegion(this.#rawData.website, this.rankSource) : this.#rawData.website;
+    this.url = rankSource ? mapWebsiteUrlWithRegion(rawData.website, rankSource) : rawData.website;
+    this.name = rawData.name;
+    this.thumbnailUrl = rawData.thumbnail;
+    this.webPreviewUrl = rawData.web_preview;
+    this.type = toServerType(rawData.type);
+    this.points = rawData.points;
+    this.difficulty = rawData.difficulty;
+    this.mappers = parseMappers(rawData.mapper);
+    this.releasedTimestamp = rawData.release ? dePythonifyTime(rawData.release) : null;
+    this.biggestTeam = rawData.biggest_team;
+    this.width = rawData.width;
+    this.height = rawData.height;
+    this.tiles = buildMapTiles(rawData.tiles);
+    this.teamFinishes = buildMapTeamFinishes(rawData, this.name, this.points, this.type);
+    this.finishes = buildMapFinishes(rawData, this.name, this.points, this.type);
+    this.maxFinishes = buildMaxFinishes(rawData);
 
-    this.name = this.#rawData.name;
-    this.thumbnailUrl = this.#rawData.thumbnail;
-    this.webPreviewUrl = this.#rawData.web_preview;
-    this.type = toServerType(this.#rawData.type);
-    this.points = this.#rawData.points;
-    this.difficulty = this.#rawData.difficulty;
-    this.mappers = splitMappers(this.#rawData.mapper).map(mapperName => new Mapper({ name: mapperName }));
-    this.releasedTimestamp = this.#rawData.release ? dePythonifyTime(this.#rawData.release) : null;
-    this.biggestTeam = this.#rawData.biggest_team;
-    this.width = this.#rawData.width;
-    this.height = this.#rawData.height;
-    this.tiles = this.#rawData.tiles.map(tile => {
-      const values = Object.values<string>(Tile).filter(t => t !== Tile.UNKNOWN_TILE);
-
-      return !values.includes(tile) ? Tile.UNKNOWN_TILE : (tile as Tile);
-    });
-
-    this.teamFinishes = this.#rawData.team_ranks.map(
-      rank =>
-        new Finish({
-          region: !Object.values<string>(ServerRegion).includes(rank.country) ? ServerRegion.UNK : (rank.country as ServerRegion),
-          mapName: this.name,
-          players: rank.players,
-          rank: {
-            placement: rank.rank,
-            points: this.points
-          },
-          timeSeconds: rank.time,
-          timestamp: dePythonifyTime(rank.timestamp)
-        })
-    );
-
-    this.finishes = this.#rawData.ranks.map(
-      rank =>
-        new Finish({
-          region: !Object.values<string>(ServerRegion).includes(rank.country) ? ServerRegion.UNK : (rank.country as ServerRegion),
-          mapName: this.name,
-          players: [rank.player],
-          rank: {
-            placement: rank.rank,
-            points: this.points
-          },
-          timeSeconds: rank.time,
-          timestamp: dePythonifyTime(rank.timestamp)
-        })
-    );
-
-    this.maxFinishes = this.#rawData.max_finishes.map(mf => new MaxFinish({ maxTimestamp: dePythonifyTime(mf.max_timestamp), minTimestamp: dePythonifyTime(mf.min_timestamp), count: mf.num, player: mf.player, rank: mf.rank, time: mf.time }));
-    this.averageTimeSeconds = this.#rawData.average_time ?? -1;
-    this.averageTimeString = timeString(this.averageTimeSeconds);
-    this.firstFinishTimestamp = this.#rawData.first_finish ? dePythonifyTime(this.#rawData.first_finish) : null;
-    this.lastFinishTimestamp = this.#rawData.last_finish ? dePythonifyTime(this.#rawData.last_finish) : null;
-    this.finishCount = this.#rawData.finishes ?? 0;
-    this.finishersCount = this.#rawData.finishers ?? 0;
+    const averageTime = rawData.average_time ?? rawData.median_time ?? null;
+    this.averageTimeSeconds = averageTime;
+    this.averageTimeString = averageTime === null ? null : timeString(averageTime);
+    this.firstFinishTimestamp = rawData.first_finish ? dePythonifyTime(rawData.first_finish) : null;
+    this.lastFinishTimestamp = rawData.last_finish ? dePythonifyTime(rawData.last_finish) : null;
+    this.finishCount = rawData.finishes ?? 0;
+    this.finishersCount = rawData.finishers ?? 0;
 
     return this;
   }
@@ -340,20 +285,23 @@ export class Map {
    * Refresh the data for this map.
    */
   public async refresh(): Promise<this> {
-    const { url, rankSource } = resolveMapRequest(this.name, this.rankSource);
+    const { url, rankSource } = resolveMapRequest(this.name, { rankSource: this.rankSource });
 
     try {
       const data = await fetchCachedJson({
         url,
         schema: _Schema_maps_json,
+        label: 'map',
         cache: Map.cache,
         force: true,
-        errorMessage: 'An error has occurred while fetching the map data from ddnet.org!'
+        isNotFound: isEmptyObject,
+        notFoundMessage: `Map "${this.name}" was not found on ddnet.org.`,
+        errorMessage: 'Failed to fetch map data from ddnet.org.'
       });
 
       return this.populate(data, rankSource);
     } catch (error) {
-      throw new DDNetError(`Failed to refresh map ${this.name}`, error);
+      throw wrapError(error, `Failed to refresh map "${this.name}"`);
     }
   }
 
@@ -366,6 +314,8 @@ export class Map {
 
   /**
    * Search for a map.
+   *
+   * @returns Matching maps, or an empty array when none match.
    */
   public static async search(
     /**
@@ -373,43 +323,35 @@ export class Map {
      */
     value: string,
     /**
-     * The region to pull ranks from in the `toMap` function from the returned value. Omit for global ranks.
+     * Request options.
      */
-    rankSource?: ServerRegion | null,
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<
-    | {
-        mappers: { name: string; toMapper: () => Mapper; toPlayer: () => Promise<Player> }[];
-        type: ServerType;
-        name: string;
-        toMap: () => Promise<Map>;
-        latestFinishes: (filters?: LatestFinishesFilters) => Promise<Finish[]>;
-      }[]
-    | null
-  > {
+    options: MapRequestOptions = {}
+  ): Promise<MapSearchResult[]> {
+    if (value.length === 0) return [];
+
     const data = await fetchCachedJson({
       url: mapSearchUrl(value),
       schema: _Schema_maps_query,
-      cache: Map.cache,
-      force,
-      errorMessage: 'An error has occurred while fetching the map data from ddnet.org!'
+      label: 'map search',
+      cache: this.cache,
+      force: options.force,
+      errorMessage: 'Failed to search maps on ddnet.org.'
     });
-
-    if (data.length === 0) return null;
 
     return data.map(map => ({
       name: map.name,
-      mappers: splitMappers(map.mapper).map(mapperName => ({
-        name: mapperName.trim(),
-        toMapper: () => new Mapper({ name: mapperName.trim() }),
-        toPlayer: async () => await Player.new(mapperName.trim())
+      mappers: parseMappers(map.mapper).map(mapper => ({
+        name: mapper.name,
+        toMapper: () => new Mapper({ name: mapper.name }),
+        toPlayer: async (callOptions?: RequestOptions) => await Player.new(mapper.name, callOptions)
       })),
       type: toServerType(map.type),
-      toMap: async () => await Map.new(map.name, rankSource),
-      latestFinishes: async filters => await Map.getLatestFinishes(map.name, filters)
+      toMap: async (callOptions: MapRequestOptions = {}) =>
+        await Map.new(map.name, {
+          rankSource: callOptions.rankSource !== undefined ? callOptions.rankSource : options.rankSource,
+          force: callOptions.force
+        }),
+      latestFinishes: async (filters?: LatestFinishesFilters) => await Map.getLatestFinishes(map.name, filters)
     }));
   }
 
@@ -438,8 +380,6 @@ export class Map {
      */
     filters?: LatestFinishesFilters
   ): Promise<Finish[]> {
-    const finishes = await getLatestFinishes(filters);
-
-    return finishes.filter(f => f.mapName === mapName);
+    return await getLatestFinishes({ ...filters, mapName });
   }
 }

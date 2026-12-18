@@ -2,64 +2,65 @@
 
 import { z } from 'zod';
 
+const rankedResultSchema = z.object({
+  rank: z.number(),
+  points: z.number()
+});
+
+const unrankedResultSchema = z.object({
+  rank: z.null()
+});
+
+const personalRankSchema = z.union([rankedResultSchema, unrankedResultSchema]);
+
+const totalRankedResultSchema = rankedResultSchema.extend({
+  total: z.number()
+});
+
+const totalUnrankedResultSchema = unrankedResultSchema.extend({
+  total: z.number()
+});
+
+const personalPointsSchema = z.union([totalRankedResultSchema, totalUnrankedResultSchema]);
+
+const mapStatsSchema = z.union([
+  z.object({
+    points: z.number(),
+    total_finishes: z.number(),
+    finishes: z.literal(0)
+  }),
+  z.object({
+    points: z.number(),
+    total_finishes: z.number(),
+    finishes: z.number(),
+    team_rank: z.number().optional(),
+    rank: z.number(),
+    time: z.number(),
+    first_finish: z.number()
+  })
+]);
+
+const serverTypeStatsSchema = z.object({
+  points: personalPointsSchema,
+  team_rank: personalRankSchema,
+  rank: personalRankSchema,
+  maps: z.record(z.string(), mapStatsSchema)
+});
+
 /**
  * The zod schema for player data.
  *
  * @see
  * [players.py](https://github.com/ddnet/ddnet-scripts/blob/master/servers/scripts/players.py)
- *
- * @internal
  */
 export const _Schema_players_json2 = z.object({
   player: z.string(),
-  points: z.intersection(
-    z.union([
-      z.object({
-        rank: z.number(),
-        points: z.number()
-      }),
-      z.object({
-        rank: z.null()
-      })
-    ]),
-    z.object({ total: z.number() })
-  ),
-  team_rank: z.union([
-    z.object({
-      rank: z.number(),
-      points: z.number()
-    }),
-    z.object({
-      rank: z.null()
-    })
-  ]),
-  rank: z.union([
-    z.object({
-      rank: z.number(),
-      points: z.number()
-    }),
-    z.object({
-      rank: z.null()
-    })
-  ]),
-  points_last_month: z.union([
-    z.object({
-      rank: z.number(),
-      points: z.number()
-    }),
-    z.object({
-      rank: z.null()
-    })
-  ]),
-  points_last_week: z.union([
-    z.object({
-      rank: z.number(),
-      points: z.number()
-    }),
-    z.object({
-      rank: z.null()
-    })
-  ]),
+  points: personalPointsSchema,
+  team_rank: personalRankSchema,
+  rank: personalRankSchema,
+  points_last_year: personalRankSchema.optional().default({ rank: null }),
+  points_last_month: personalRankSchema,
+  points_last_week: personalRankSchema,
   favorite_server: z.object({
     server: z.string()
   }),
@@ -74,7 +75,7 @@ export const _Schema_players_json2 = z.object({
       map: z.string(),
       time: z.number(),
       country: z.string(),
-      type: z.string()
+      type: z.string().nullable().optional()
     })
   ),
   favorite_partners: z.array(
@@ -83,59 +84,19 @@ export const _Schema_players_json2 = z.object({
       finishes: z.number()
     })
   ),
-  types: z.record(
-    z.string(),
-    z.object({
-      points: z.union([
-        z.object({
-          rank: z.number(),
-          points: z.number(),
-          total: z.number()
-        }),
-        z.object({
-          rank: z.null(),
-          total: z.number()
-        })
-      ]),
-      team_rank: z.union([
-        z.object({
-          rank: z.number(),
-          points: z.number()
-        }),
-        z.object({
-          rank: z.null()
-        })
-      ]),
-      rank: z.union([
-        z.object({
-          rank: z.number(),
-          points: z.number()
-        }),
-        z.object({
-          rank: z.null()
-        })
-      ]),
-      maps: z.record(
-        z.string(),
-        z.union([
-          z.object({
-            points: z.number(),
-            total_finishes: z.number(),
-            finishes: z.literal(0)
-          }),
-          z.object({
-            points: z.number(),
-            total_finishes: z.number(),
-            finishes: z.number(),
-            team_rank: z.number().optional(),
-            rank: z.number(),
-            time: z.number(),
-            first_finish: z.number()
-          })
-        ])
-      )
-    })
-  ),
+  types: z.record(z.string(), serverTypeStatsSchema),
+  deleted_ranks: z
+    .array(
+      z.object({
+        map: z.string(),
+        time: z.number(),
+        timestamp: z.number(),
+        country: z.string(),
+        deleted_at: z.number()
+      })
+    )
+    .optional()
+    .default([]),
   activity: z.array(
     z.object({
       date: z.string(),
@@ -147,7 +108,5 @@ export const _Schema_players_json2 = z.object({
 
 /**
  * Raw player data type, inferred from {@link _Schema_players_json2}
- *
- * @internal
  */
 export type _PlayersJson2 = z.infer<typeof _Schema_players_json2>;

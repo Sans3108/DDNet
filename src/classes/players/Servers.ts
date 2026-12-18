@@ -113,7 +113,11 @@ export class Servers {
 
       const stats = data.find(server => server.name === ServerType[key]);
 
-      if (!stats) throw new DDNetError(`\`${ServerType[key]}\` server not found in data!`);
+      if (!stats) {
+        throw new DDNetError(`Server type stats for \`${ServerType[key]}\` are missing.`, {
+          code: 'INVALID_INPUT'
+        });
+      }
 
       this[ServerType[key]] = stats;
     }

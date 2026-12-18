@@ -1,7 +1,8 @@
 import { _Info, _Schema_info } from '../../schemas/other/info.js';
 import { INFO_URL } from '../../internal/endpoints.js';
+import { wrapError } from '../../internal/errors.js';
 import { fetchCachedJson } from '../../internal/http.js';
-import { DDNetError } from '../../util.js';
+import type { RequestOptions } from '../../options.js';
 import { CacheManager } from './CacheManager.js';
 import { Community } from './Community.js';
 
@@ -46,19 +47,19 @@ export class Info {
   public communityIconsDownloadUrl!: string;
 
   /**
-   * Game news.
+   * Game news, or `null` when the endpoint omitted it.
    */
-  public news!: string;
+  public news!: string | null;
 
   /**
-   * Maps directory.
+   * Maps directory, or `null` when the endpoint omitted it.
    */
-  public mapDownloadUrl!: string;
+  public mapDownloadUrl!: string | null;
 
   /**
-   * Latest game version.
+   * Latest game version, or `null` when the endpoint omitted it.
    */
-  public version!: string;
+  public version!: string | null;
 
   /**
    * Other parsed data.
@@ -67,7 +68,7 @@ export class Info {
    * I think this is mostly used in the client. Still I parsed the data and added it here.
    */
   public other!: {
-    location: string;
+    location: string | null;
     stunServersIpv6: string[];
     stunServersIpv4: string[];
     warnPngliteIncompatibleImages: boolean;
@@ -77,7 +78,7 @@ export class Info {
 
   /**
    * Create a new instance of {@link Info} from API data.
-   * Not intended to be used, use {@link new Info.new} instead.
+   * Not intended to be used, use {@link Info.new} instead.
    */
   private constructor(
     /**
@@ -93,16 +94,17 @@ export class Info {
    */
   public static async new(
     /**
-     * Wether to bypass the info data cache.
+     * Request options.
      */
-    bypassCache = false
+    options: RequestOptions = {}
   ): Promise<Info> {
     const data = await fetchCachedJson({
       url: INFO_URL,
       schema: _Schema_info,
+      label: 'info',
       cache: this.cache,
-      force: bypassCache,
-      errorMessage: 'An error has occurred while fetching the information from ddnet.org!'
+      force: options.force,
+      errorMessage: 'Failed to fetch server info from ddnet.org.'
     });
 
     return new this(data);
@@ -119,29 +121,25 @@ export class Info {
   ): this {
     this.#rawData = rawData;
 
-    this.communities = this.#rawData.communities.map(c => {
-      return new Community({
-        ...c,
-        icon: {
-          ...c.icon,
-          servers: c.id === 'ddnet' ? this.#rawData.servers : c.icon.servers
-        }
-      });
-    });
-
-    this.communityIconsDownloadUrl = this.#rawData['community-icons-download-url'];
-
-    this.news = this.#rawData.news;
-
-    this.mapDownloadUrl = this.#rawData['map-download-url'];
-
-    this.version = this.#rawData.version;
-
+    this.communities = rawData.communities.map(
+      community =>
+        new Community({
+          ...community,
+          icon: {
+            ...community.icon,
+            servers: community.id === 'ddnet' ? rawData.servers : community.icon.servers
+          }
+        })
+    );
+    this.communityIconsDownloadUrl = rawData['community-icons-download-url'];
+    this.news = rawData.news ?? null;
+    this.mapDownloadUrl = rawData['map-download-url'] ?? null;
+    this.version = rawData.version ?? null;
     this.other = {
-      location: this.#rawData.location,
-      stunServersIpv6: this.#rawData['stun-servers-ipv6'],
-      stunServersIpv4: this.#rawData['stun-servers-ipv4'],
-      warnPngliteIncompatibleImages: this.#rawData['warn-pnglite-incompatible-images']
+      location: rawData.location ?? null,
+      stunServersIpv6: rawData['stun-servers-ipv6'],
+      stunServersIpv4: rawData['stun-servers-ipv4'],
+      warnPngliteIncompatibleImages: rawData['warn-pnglite-incompatible-images']
     };
 
     return this;
@@ -155,14 +153,15 @@ export class Info {
       const data = await fetchCachedJson({
         url: INFO_URL,
         schema: _Schema_info,
+        label: 'info',
         cache: Info.cache,
         force: true,
-        errorMessage: 'An error has occurred while fetching the information from ddnet.org!'
+        errorMessage: 'Failed to fetch server info from ddnet.org.'
       });
 
       return this.populate(data);
     } catch (error) {
-      throw new DDNetError('Failed to refresh info', error);
+      throw wrapError(error, 'Failed to refresh server info');
     }
   }
 
@@ -170,6 +169,6 @@ export class Info {
    * Get all server addresses from all communities.
    */
   public getAllServerAddresses(): string[] {
-    return this.communities.flatMap(c => c.getAllServerAddresses());
+    return this.communities.flatMap(community => community.getAllServerAddresses());
   }
 }

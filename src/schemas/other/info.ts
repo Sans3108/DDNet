@@ -3,9 +3,7 @@
 import { z } from 'zod';
 
 /**
- * The zod schema for servers info data.
- *
- * @internal
+ * The zod schema for community server locations.
  */
 export const _Schema_info_servers = z.object({
   name: z.string(),
@@ -15,8 +13,6 @@ export const _Schema_info_servers = z.object({
 
 /**
  * Servers Info data type, inferred from {@link _Schema_info_servers}
- *
- * @internal
  */
 export type _Info_Servers = z.infer<typeof _Schema_info_servers>;
 
@@ -25,37 +21,36 @@ export type _Info_Servers = z.infer<typeof _Schema_info_servers>;
  *
  * @see
  * [info.py](https://github.com/ddnet/ddnet-scripts/blob/be9ac08514ebb183c835f501d7c4bc0b8e23c61c/servers/scripts/info.py)
- *
- * @internal
  */
 export const _Schema_info = z.object({
-  'servers': z.array(_Schema_info_servers),
-  'communities': z.array(
-    z.object({
-      id: z.string(),
-      name: z.string(),
-      has_finishes: z.boolean(),
-      icon: z.object({
-        sha256: z.string(),
-        url: z.string(),
-        servers: z.optional(z.array(_Schema_info_servers))
-      }),
-      contact_urls: z.array(z.string())
-    })
-  ),
+  'servers': z.array(_Schema_info_servers).optional().default([]),
+  'communities': z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        has_finishes: z.boolean(),
+        icon: z.object({
+          sha256: z.string(),
+          url: z.string(),
+          servers: z.optional(z.array(_Schema_info_servers))
+        }),
+        contact_urls: z.array(z.string()).optional().default([])
+      })
+    )
+    .optional()
+    .default([]),
   'community-icons-download-url': z.string(),
-  'news': z.string(),
-  'map-download-url': z.string(),
-  'location': z.string(),
-  'version': z.string(),
-  'stun-servers-ipv6': z.array(z.string()),
-  'stun-servers-ipv4': z.array(z.string()),
-  'warn-pnglite-incompatible-images': z.boolean()
+  'news': z.string().optional(),
+  'map-download-url': z.string().optional(),
+  'location': z.string().optional(),
+  'version': z.string().optional(),
+  'stun-servers-ipv6': z.array(z.string()).optional().default([]),
+  'stun-servers-ipv4': z.array(z.string()).optional().default([]),
+  'warn-pnglite-incompatible-images': z.boolean().optional().default(false)
 });
 
 /**
  * Info data type, inferred from {@link _Schema_info}
- *
- * @internal
  */
 export type _Info = z.infer<typeof _Schema_info>;

@@ -4,9 +4,10 @@ import { ServerType } from './classes/players/Servers.js';
 import { DDNetError } from './internal/errors.js';
 import { slugify } from './internal/slugs.js';
 import { latestFinishesUrl } from './internal/endpoints.js';
-import { fetchJson } from './internal/http.js';
+import { fetchValidatedJson } from './internal/http.js';
 
 export { DDNetError } from './internal/errors.js';
+export type { DDNetErrorCode, DDNetErrorOptions } from './internal/errors.js';
 export { slugify } from './internal/slugs.js';
 
 /**
@@ -199,7 +200,25 @@ export enum ServerRegion {
   UKR = 'UKR',
   USA = 'USA',
   ZAF = 'ZAF',
+  OLD = 'OLD',
   UNK = 'UNK' // custom unknown region
+}
+
+const SERVER_REGION_VALUES = new Set<string>(Object.values(ServerRegion));
+
+/**
+ * Returns true if a raw string is a known {@link ServerRegion}.
+ */
+export function isServerRegion(value: string): value is ServerRegion {
+  return SERVER_REGION_VALUES.has(value);
+}
+
+/**
+ * Converts a raw country/region code into a {@link ServerRegion}, falling back
+ * to {@link ServerRegion.UNK}.
+ */
+export function toServerRegion(value: string): ServerRegion {
+  return isServerRegion(value) ? value : ServerRegion.UNK;
 }
 
 /**
@@ -526,6 +545,16 @@ export enum Tile {
   UNKNOWN_TILE = 'UNKNOWN_TILE'
 }
 
+const TILE_VALUES = new Set<string>(Object.values(Tile));
+
+/**
+ * Converts a raw tile name into a {@link Tile}, falling back to
+ * {@link Tile.UNKNOWN_TILE} for names unknown to this version.
+ */
+export function toTile(value: string): Tile {
+  return TILE_VALUES.has(value) ? (value as Tile) : Tile.UNKNOWN_TILE;
+}
+
 /**
  * Gets a direct image url from the provided {@link ServerRegion}.
  *
@@ -570,7 +599,7 @@ export function getImageUrl<T extends 'region' | 'country' | 'tile'>(eMem: Serve
 
   if (kind === 'tile') return `https://raw.githubusercontent.com/ddnet/ddnet-web/master/www/tiles/${eMem}.png`;
 
-  throw new DDNetError(`Unknown error.`);
+  throw new DDNetError(`Unknown image kind: ${String(kind)}`, { code: 'INVALID_INPUT' });
 }
 
 /**
@@ -651,6 +680,11 @@ export interface LatestFinishesFilters {
    * Server type to filter finishes for.
    */
   serverType?: ServerType;
+  /**
+   * Only return finishes for this map. Filtering is applied locally to the
+   * global latest-finishes window returned by ddnet.org (up to 500 entries).
+   */
+  mapName?: string;
 }
 
 /**
@@ -662,24 +696,27 @@ export async function getLatestFinishes(
    */
   filters?: LatestFinishesFilters
 ): Promise<Finish[]> {
-  const { region, serverType } = filters ?? {};
+  const { region, serverType, mapName } = filters ?? {};
   const url = latestFinishesUrl({ region, serverType });
-  const responseData = await fetchJson(url, { errorMessage: 'An error has occurred while fetching the map data from ddnet.org!' });
-  const parsed = _Schema_maps_latest.safeParse(responseData);
+  const data = await fetchValidatedJson({
+    url,
+    schema: _Schema_maps_latest,
+    label: 'latest finishes',
+    errorMessage: 'Failed to fetch latest finishes from ddnet.org.'
+  });
 
-  if (!parsed.success) throw new DDNetError('Failed to parse received data.', parsed.error);
-
-  const { data } = parsed;
-
-  return data.map(
+  const finishes = data.map(
     f =>
       new Finish({
         timestamp: dePythonifyTime(f.timestamp),
         mapName: f.map,
         players: [f.name],
+        visibleName: f.visible_name ?? null,
         timeSeconds: f.time,
-        region: ServerRegion[f.server as keyof typeof ServerRegion] ?? ServerRegion.UNK,
-        rank: { placement: -1, points: -1 }
+        region: toServerRegion(f.server),
+        rank: null
       })
   );
+
+  return mapName ? finishes.filter(f => f.mapName === mapName) : finishes;
 }

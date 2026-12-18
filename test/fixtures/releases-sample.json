@@ -1,0 +1,58 @@
+[
+  {
+    "name": "deep space",
+    "website": "https://ddnet.org/maps/deep-32-space",
+    "thumbnail": "https://ddnet.org/ranks/maps/deep_space.png",
+    "web_preview": "https://ddnet.org/mappreview/?map=deep+space",
+    "type": "Solo",
+    "points": 4,
+    "difficulty": 1,
+    "mapper": "文哥牛逼 & Zag bagis",
+    "release": "2026-12-16 18:00",
+    "width": 480,
+    "height": 426,
+    "tiles": ["JETPACK_START", "DOOR", "SWITCH", "STOP", "TELECHECK", "CHECKPOINT_FIRST"]
+  },
+  {
+    "name": "Cosmic",
+    "website": "https://ddnet.org/maps/Cosmic",
+    "thumbnail": "https://ddnet.org/ranks/maps/Cosmic.png",
+    "web_preview": "https://ddnet.org/mappreview/?map=Cosmic",
+    "type": "Brutal",
+    "points": 24,
+    "difficulty": 3,
+    "mapper": "PRO_Gaming1921 & ɳ0vą",
+    "release": "2026-12-13 15:00",
+    "width": 955,
+    "height": 139,
+    "tiles": ["STOP", "THROUGH_ALL", "TUNE", "TELEINEVIL", "TELECHECK", "CHECKPOINT_FIRST"]
+  },
+  {
+    "name": "Kobra 4",
+    "website": "https://ddnet.org/maps/Kobra-32-4",
+    "thumbnail": "https://ddnet.org/ranks/maps/Kobra_4.png",
+    "web_preview": "https://ddnet.org/mappreview/?map=Kobra+4",
+    "type": "Novice",
+    "points": 4,
+    "difficulty": 4,
+    "mapper": "Zerodin",
+    "release": "2015-08-02 19:59",
+    "width": 500,
+    "height": 500,
+    "tiles": ["DEATH", "THROUGH", "DFREEZE", "EHOOK_START", "SOLO_START", "SUPER_START", "JETPACK_START", "WALLJUMP", "WEAPON_SHOTGUN", "WEAPON_GRENADE", "POWERUP_NINJA", "WEAPON_RIFLE", "DOOR", "SWITCH_TIMED", "STOP", "TUNE", "TELEINEVIL", "TELECHECK", "TELEINHOOK", "CHECKPOINT_FIRST", "BOOST"]
+  },
+  {
+    "name": "Determination",
+    "website": "https://ddnet.org/maps/Determination",
+    "thumbnail": "https://ddnet.org/ranks/maps/Determination.png",
+    "web_preview": "https://ddnet.org/mappreview/?map=Determination",
+    "type": "Brutal",
+    "points": 18,
+    "difficulty": 1,
+    "mapper": "YeahxX",
+    "release": "",
+    "width": 338,
+    "height": 334,
+    "tiles": ["DEATH", "THROUGH", "DFREEZE", "EHOOK_START", "HIT_END", "SOLO_START", "WEAPON_SHOTGUN", "WEAPON_GRENADE", "POWERUP_NINJA", "WEAPON_RIFLE", "DRAGGER", "SWITCH", "STOP", "TELEINEVIL", "TELEIN", "BOOST"]
+  }
+]

@@ -1,8 +1,27 @@
-import { getLatestFinishes, LatestFinishesFilters, ServerRegion, splitMappers, Tile } from '../../util.js';
+import type { MapRequestOptions } from '../../options.js';
+import { LatestFinishesFilters, Tile, getLatestFinishes, toTile } from '../../util.js';
 import { Map } from '../maps/Map.js';
-import { Mapper } from '../maps/Mapper.js';
+import { Mapper, parseMappers } from '../maps/Mapper.js';
 import { ServerType, toServerType } from '../players/Servers.js';
 import { Finish } from './Finish.js';
+
+/**
+ * Data used to construct a {@link Release}.
+ */
+export interface ReleaseData {
+  type: string;
+  name: string;
+  website: string;
+  thumbnail: string;
+  web_preview: string;
+  points: number;
+  difficulty: number;
+  mapper: string;
+  releaseTimestamp: number;
+  width: number;
+  height: number;
+  tiles: string[];
+}
 
 /**
  * Represents a map release.
@@ -71,7 +90,7 @@ export class Release {
   /**
    * Construct a new {@link Release} instance.
    */
-  constructor(data: { type: string; name: string; website: string; thumbnail: string; web_preview: string; points: number; difficulty: number; mapper: string; releaseTimestamp: number; width: number; height: number; tiles: string[] }) {
+  constructor(data: ReleaseData) {
     this.name = data.name;
     this.type = toServerType(data.type);
     this.url = data.website;
@@ -79,31 +98,18 @@ export class Release {
     this.webPreviewUrl = data.web_preview;
     this.points = data.points;
     this.difficulty = data.difficulty;
-    this.mappers = splitMappers(data.mapper).map(mapperName => new Mapper({ name: mapperName.trim() }));
+    this.mappers = parseMappers(data.mapper);
     this.releasedTimestamp = isNaN(data.releaseTimestamp) ? null : data.releaseTimestamp;
     this.width = data.width;
     this.height = data.height;
-    this.tiles = data.tiles.map(tile => {
-      const values = Object.values<string>(Tile).filter(t => t !== Tile.UNKNOWN_TILE);
-
-      return !values.includes(tile) ? Tile.UNKNOWN_TILE : (tile as Tile);
-    });
+    this.tiles = data.tiles.map(toTile);
   }
 
   /**
    * Returns a new {@link Map} object from the {@link name} of this release.
    */
-  public async toMap(
-    /**
-     * The region to pull ranks from in the `toMap` function from the returned value. Omit for global ranks.
-     */
-    rankSource?: ServerRegion | null,
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<Map> {
-    return await Map.new(this.name, rankSource, force);
+  public async toMap(options: MapRequestOptions = {}): Promise<Map> {
+    return await Map.new(this.name, options);
   }
 
   /**
@@ -138,8 +144,6 @@ export class Release {
      */
     filters?: LatestFinishesFilters
   ): Promise<Finish[]> {
-    const finishes = await getLatestFinishes(filters);
-
-    return finishes.filter(f => f.mapName === mapName);
+    return await getLatestFinishes({ ...filters, mapName });
   }
 }

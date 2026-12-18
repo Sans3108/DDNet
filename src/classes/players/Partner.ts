@@ -1,4 +1,5 @@
 import { playerWebsiteUrl } from '../../internal/endpoints.js';
+import type { RequestOptions } from '../../options.js';
 import { Player } from './Player.js';
 
 /**
@@ -32,8 +33,8 @@ export class Partner {
   /**
    * Returns a new {@link Player} object from the {@link name} of this partner.
    */
-  public async toPlayer(): Promise<Player> {
-    return await Player.new(this.name);
+  public async toPlayer(options?: RequestOptions): Promise<Player> {
+    return await Player.new(this.name, options);
   }
 
   /**

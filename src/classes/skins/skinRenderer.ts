@@ -4,6 +4,7 @@ import { TeeSkinEyeVariant, TeeSkinRenderOptions } from './skinTypes.js';
 
 const SUPERSAMPLE = 4;
 const CANVAS_MARGIN = 1.2;
+const MAX_RENDER_SIZE = 1024;
 
 interface Rgba {
   r: number;
@@ -60,10 +61,17 @@ export interface TeeSkin7RawParts {
 
 export function resolveTeeSkinRenderOptions(options: TeeSkinRenderOptions = {}): ResolvedTeeSkinRenderOptions {
   const size = Math.round(options.size ?? 96);
-  if (!Number.isFinite(size) || size <= 0) throw new DDNetError('`size` must be a positive number.');
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_RENDER_SIZE) {
+    throw new DDNetError(`\`size\` must be a positive number no greater than ${MAX_RENDER_SIZE}.`, {
+      code: 'INVALID_INPUT',
+      cause: { size, maxSize: MAX_RENDER_SIZE }
+    });
+  }
 
   const viewAngle = options.viewAngle ?? 0;
-  if (!Number.isFinite(viewAngle)) throw new DDNetError('`viewAngle` must be a finite number.');
+  if (!Number.isFinite(viewAngle)) {
+    throw new DDNetError('`viewAngle` must be a finite number.', { code: 'INVALID_INPUT', cause: { viewAngle } });
+  }
 
   return {
     size,
@@ -181,7 +189,10 @@ function extractRegion(image: RawImage, u0: number, v0: number, u1: number, v1: 
   const height = bottom - top;
 
   if (width <= 0 || height <= 0) {
-    throw new DDNetError('Image is too small to extract the requested skin region.', { width: image.width, height: image.height });
+    throw new DDNetError(`Image is too small to extract the requested skin region (${image.width}x${image.height}).`, {
+      code: 'INVALID_INPUT',
+      cause: { width: image.width, height: image.height }
+    });
   }
 
   const data = new Uint8Array(width * height * 4);
@@ -381,7 +392,10 @@ function eyeCellRegion7(variant: TeeSkinEyeVariant): UvRegion {
  */
 export function renderTee6Raw(sheet: RawImage, options: ResolvedTeeSkinRenderOptions): RawImage {
   if (sheet.width !== sheet.height * 2) {
-    throw new DDNetError('Invalid aspect ratio.', { width: sheet.width, height: sheet.height });
+    throw new DDNetError(`Invalid 0.6 skin sheet aspect ratio (${sheet.width}x${sheet.height}): expected 2:1.`, {
+      code: 'INVALID_INPUT',
+      cause: { width: sheet.width, height: sheet.height }
+    });
   }
 
   let body = extractRegion(sheet, 0, 0, 3 / 8, 3 / 4);
@@ -449,16 +463,28 @@ export function renderTee7Raw(parts: TeeSkin7RawParts, options: ResolvedTeeSkinR
   const { body, feet, eyes, marking, decoration } = parts;
 
   if (body.width % 2 !== 0 || body.height % 2 !== 0) {
-    throw new DDNetError('Invalid body asset dimensions.', { width: body.width, height: body.height });
+    throw new DDNetError(`Invalid 0.7 body asset dimensions (${body.width}x${body.height}).`, {
+      code: 'INVALID_INPUT',
+      cause: { width: body.width, height: body.height }
+    });
   }
   if (feet.width % 2 !== 0 || feet.height < 1) {
-    throw new DDNetError('Invalid feet asset dimensions.', { width: feet.width, height: feet.height });
+    throw new DDNetError(`Invalid 0.7 feet asset dimensions (${feet.width}x${feet.height}).`, {
+      code: 'INVALID_INPUT',
+      cause: { width: feet.width, height: feet.height }
+    });
   }
   if (eyes.width % 2 !== 0 || eyes.height % 4 !== 0) {
-    throw new DDNetError('Invalid eyes asset dimensions.', { width: eyes.width, height: eyes.height });
+    throw new DDNetError(`Invalid 0.7 eyes asset dimensions (${eyes.width}x${eyes.height}).`, {
+      code: 'INVALID_INPUT',
+      cause: { width: eyes.width, height: eyes.height }
+    });
   }
   if (decoration && (decoration.width % 2 !== 0 || decoration.height < 1)) {
-    throw new DDNetError('Invalid decoration asset dimensions.', { width: decoration.width, height: decoration.height });
+    throw new DDNetError(`Invalid 0.7 decoration asset dimensions (${decoration.width}x${decoration.height}).`, {
+      code: 'INVALID_INPUT',
+      cause: { width: decoration.width, height: decoration.height }
+    });
   }
 
   const bodyColor = options.bodyTWcode !== null ? unpackTwColor(options.bodyTWcode, 7, false) : null;

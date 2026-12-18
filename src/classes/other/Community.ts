@@ -67,6 +67,11 @@ export class Community {
   };
 
   /**
+   * Contact URLs for this community.
+   */
+  public contactUrls: string[];
+
+  /**
    * Server locations for this community along with their reported servers.
    */
   public serverLocations: CommunityServerLocation[];
@@ -83,7 +88,7 @@ export class Community {
       url: string;
       servers?: _Info_Servers[];
     };
-    contact_urls: string[];
+    contact_urls?: string[];
   }) {
     this.id = data.id;
     this.name = data.name;
@@ -92,6 +97,7 @@ export class Community {
       sha256: data.icon.sha256,
       url: data.icon.url
     };
+    this.contactUrls = data.contact_urls ?? [];
     this.serverLocations = (data.icon.servers ?? []).map(s => new CommunityServerLocation(s));
   }
 
@@ -99,7 +105,7 @@ export class Community {
    * Returns a list of all server addresses of this community.
    */
   public getAllServerAddresses(): string[] {
-    return this.serverLocations.flatMap(l => l.types.flatMap(t => t.addresses));
+    return this.serverLocations.flatMap(location => location.types.flatMap(type => type.addresses));
   }
 
   /**

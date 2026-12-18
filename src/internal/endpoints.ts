@@ -5,6 +5,23 @@ export const RELEASES_URL = 'https://ddnet.org/releases/maps.json';
 export const STATUS_URL = 'https://ddnet.org/status/json/stats.json';
 export const DEFAULT_MASTER_URL = 'https://master1.ddnet.org/ddnet/15/servers.json';
 
+/**
+ * Parses an http(s) URL on the ddnet.org domain (including www) and returns
+ * null for non-ddnet URLs or invalid URL strings.
+ */
+export function parseDdnetUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && (url.hostname === 'ddnet.org' || url.hostname === 'www.ddnet.org')) {
+      return url;
+    }
+  } catch {
+    // Not a URL; treat as a plain name.
+  }
+
+  return null;
+}
+
 export function playerWebsiteUrl(name: string): string {
   return `https://ddnet.org/players/${slugify(name)}`;
 }
@@ -29,10 +46,14 @@ export function playerSearchUrl(value: string): string {
  * Resolves a player name, website URL or API URL into the API data URL.
  */
 export function resolvePlayerInput(nameOrUrl: string): string {
-  if (nameOrUrl.startsWith('https://ddnet.org/players/')) {
-    const inputUrl = new URL(nameOrUrl);
+  const inputUrl = parseDdnetUrl(nameOrUrl);
 
-    if (inputUrl.searchParams.has('json2')) return nameOrUrl;
+  if (inputUrl && inputUrl.pathname.startsWith('/players/')) {
+    if (inputUrl.searchParams.has('json2')) {
+      inputUrl.protocol = 'https:';
+      inputUrl.hostname = 'ddnet.org';
+      return inputUrl.toString();
+    }
 
     const playerPath = inputUrl.pathname.slice('/players/'.length).replace(/\/+$/, '');
     if (playerPath.length > 0) {

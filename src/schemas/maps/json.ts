@@ -7,8 +7,6 @@ import { z } from 'zod';
  *
  * @see
  * [maps.py](https://github.com/ddnet/ddnet-scripts/blob/master/servers/scripts/maps.py)
- *
- * @internal
  */
 export const _Schema_maps_json = z.object({
   name: z.string(),
@@ -53,6 +51,7 @@ export const _Schema_maps_json = z.object({
     })
   ),
   average_time: z.number().optional(),
+  median_time: z.number().optional(),
   first_finish: z.number().optional(),
   last_finish: z.number().optional(),
   finishes: z.number().optional(),
@@ -61,7 +60,5 @@ export const _Schema_maps_json = z.object({
 
 /**
  * Raw map data type, inferred from {@link _Schema_maps_json}
- *
- * @internal
  */
 export type _MapsJson = z.infer<typeof _Schema_maps_json>;

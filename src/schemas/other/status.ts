@@ -5,11 +5,6 @@ import { z } from 'zod';
  *
  * @see
  * https://ddnet.org/status/json/stats.json
- *
- * @remarks
- * I'm not sure where the code reponsible for these types lives, so I simply analyzed the output to create the schema.
- *
- * @internal
  */
 export const _Schema_status = z.object({
   servers: z.array(
@@ -20,7 +15,7 @@ export const _Schema_status = z.object({
       location: z.string(),
       online4: z.boolean(),
       online6: z.boolean(),
-      uptime: z.string().optional(),
+      uptime: z.union([z.string(), z.number()]).optional(),
       load: z.number().optional(),
       network_rx: z.number().optional(),
       network_tx: z.number().optional(),
@@ -35,12 +30,11 @@ export const _Schema_status = z.object({
       hdd_used: z.number().optional()
     })
   ),
-  updated: z.string()
+  updated: z.union([z.number(), z.string().regex(/^-?\d+(?:\.\d+)?$/)]).transform(value => Number(value)),
+  reload: z.boolean().optional()
 });
 
 /**
- * Releases data type, inferred from {@link _Schema_status}
- *
- * @internal
+ * Server status data type, inferred from {@link _Schema_status}
  */
 export type _ServerStatus = z.infer<typeof _Schema_status>;

@@ -1,3 +1,4 @@
+import type { RequestOptions } from '../../options.js';
 import { timeString } from '../../util.js';
 import { Player } from '../players/Player.js';
 
@@ -58,8 +59,8 @@ export class MaxFinish {
   /**
    * Returns a new {@link Player} object from this rank.
    */
-  public async toPlayer(): Promise<Player> {
-    return await Player.new(this.player);
+  public async toPlayer(options?: RequestOptions): Promise<Player> {
+    return await Player.new(this.player, options);
   }
 
   /**

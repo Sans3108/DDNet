@@ -1,6 +1,6 @@
 {
   "name": "ddnet",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "description": "A runtime-independent TypeScript package for interacting with data from ddnet.org",
   "main": "./dist/DDNet.js",
   "exports": {
@@ -8,18 +8,9 @@
       "types": "./dist/DDNet.d.ts",
       "browser": "./dist/Web.js",
       "default": "./dist/DDNet.js"
-    },
-    "./web": {
-      "types": "./dist/Web.d.ts",
-      "default": "./dist/Web.js"
-    },
-    "./master": {
-      "types": "./dist/Master.d.ts",
-      "browser": "./dist/WebMaster.js",
-      "default": "./dist/Master.js"
-    },
-    "./package.json": "./package.json"
+    }
   },
+  "browser": "./dist/Web.js",
   "engines": {
     "node": ">=20.9"
   },
@@ -53,7 +44,8 @@
   },
   "funding": "https://ko-fi.com/sansy",
   "files": [
-    "dist/**/*",
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
     "CHANGELOG.md"
   ],
   "devDependencies": {
@@ -65,8 +57,10 @@
     "typescript": "^6.0.3"
   },
   "dependencies": {
-    "sharp": "^0.35.6",
     "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.35.6"
   },
   "types": "./dist/DDNet.d.ts",
   "packageManager": "pnpm@10.33.0",

@@ -359,7 +359,10 @@ export class Color<T extends string> {
         return this.color;
       }
       default:
-        throw new DDNetError('Invalid format', format);
+        throw new DDNetError(`Invalid color format: ${String(format)}`, {
+          code: 'INVALID_INPUT',
+          cause: { format }
+        });
     }
   }
 }

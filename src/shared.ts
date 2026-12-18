@@ -13,12 +13,13 @@ export * from './classes/other/Finish.js';
 export * from './classes/other/Info.js';
 export * from './classes/other/Release.js';
 export * from './classes/other/Releases.js';
-export * from './classes/other/ServerListStatuses.js';
+export * from './classes/other/ServerStatuses.js';
 export * from './classes/other/ServerStatus.js';
 //#endregion
 
 //#region Players
 export * from './classes/players/ActivityEntry.js';
+export * from './classes/players/DeletedRank.js';
 export * from './classes/players/GlobalLeaderboard.js';
 export * from './classes/players/Leaderboard.js';
 export * from './classes/players/MapStats.js';
@@ -34,6 +35,7 @@ export * from './classes/skins/Color.js';
 export * from './classes/skins/TeeSkin6.js';
 export * from './classes/skins/TeeSkin7.js';
 export * from './classes/skins/TeeSkinUtils.js';
+export * from './classes/skins/skinSources.js';
 //#endregion
 
 //#endregion
@@ -42,6 +44,7 @@ export * from './classes/skins/TeeSkinUtils.js';
 
 //#region Maps
 export * from './schemas/maps/json.js';
+export * from './schemas/maps/latest.js';
 export * from './schemas/maps/qmapper.js';
 export * from './schemas/maps/query.js';
 //#endregion
@@ -61,6 +64,5 @@ export * from './schemas/players/query.js';
 //#endregion
 
 export * from './util.js';
-
-export { findPlayer } from './masterCore.js';
-export type { FindPlayerOptions, MasterServerClient, MasterSrvFoundPlayer } from './masterCore.js';
+export * from './options.js';
+export * from './masterCore.js';

@@ -5,7 +5,7 @@ import { Color, HSLA_Color } from './Color.js';
 import { grayscaleRaw, reorderBodyRaw } from './skinRenderer.js';
 import { TeeSkin6 } from './TeeSkin6.js';
 import { TeeSkin7 } from './TeeSkin7.js';
-import { TeeSkinEyeVariant, TeeSkinRenderOptions, assertSkinPart } from './skinTypes.js';
+import { Asset, AssetType, TeeSkin6Options, TeeSkinEyeVariant, TeeSkinRenderOptions, assertSkinPart } from './skinTypes.js';
 
 export { TeeSkinEyeVariant };
 export type { TeeSkinRenderOptions };
@@ -104,6 +104,17 @@ export async function tint(
   return await codec.encodePng(image);
 }
 
+function resolveOptionalSkin7Part<T extends AssetType>(type: T, name: string | undefined): Asset<T> | undefined {
+  if (name === undefined || name.length === 0) return undefined;
+  if (!assertSkinPart(type, name)) {
+    throw new DDNetError(`Unknown 0.7 skin ${type} asset "${name}".`, {
+      code: 'INVALID_INPUT',
+      cause: { type, name }
+    });
+  }
+  return name;
+}
+
 /**
  * Helper function to quickly render any tee using the skin data from any client on any server reported by the master server. Custom colors are automatically handled.
  */
@@ -115,12 +126,16 @@ export async function renderTee(
   /**
    * Render options excluding custom colors.
    */
-  renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>
+  renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>,
+  /**
+   * Optional 0.6 skin source configuration (ignored for 0.7 skin data).
+   */
+  skinOptions?: Omit<TeeSkin6Options, 'skinResource'>
 ): Promise<Uint8Array> {
-  if (!skinData) return await new TeeSkin6().render(renderOpts);
+  if (!skinData) return await new TeeSkin6(skinOptions).render(renderOpts);
 
   if ('name' in skinData) {
-    return await new TeeSkin6({ skinResource: skinData.name }).render({
+    return await new TeeSkin6({ ...skinOptions, skinResource: skinData.name }).render({
       ...renderOpts,
       customColors: {
         bodyTWcode: 'color_body' in skinData ? skinData.color_body : undefined,
@@ -135,11 +150,11 @@ export async function renderTee(
   }
 
   return await new TeeSkin7({
-    body: !assertSkinPart('body', skinData.body?.name) ? undefined : skinData.body.name,
-    decoration: !assertSkinPart('decoration', skinData.decoration?.name) ? undefined : skinData.decoration.name,
-    eyes: !assertSkinPart('eyes', skinData.eyes?.name) ? undefined : skinData.eyes.name,
-    feet: !assertSkinPart('feet', skinData.feet?.name) ? undefined : skinData.feet.name,
-    marking: !assertSkinPart('marking', skinData.marking?.name) ? undefined : skinData.marking.name
+    body: resolveOptionalSkin7Part('body', skinData.body?.name),
+    decoration: resolveOptionalSkin7Part('decoration', skinData.decoration?.name),
+    eyes: resolveOptionalSkin7Part('eyes', skinData.eyes?.name),
+    feet: resolveOptionalSkin7Part('feet', skinData.feet?.name),
+    marking: resolveOptionalSkin7Part('marking', skinData.marking?.name)
   }).render({
     ...(skin7Opts as Omit<TeeSkinRenderOptions, 'eyeVariant' | 'customColors'> & { eyeVariant?: Exclude<TeeSkinEyeVariant, TeeSkinEyeVariant.dead> }),
     customColors: {

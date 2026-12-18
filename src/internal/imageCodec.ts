@@ -38,7 +38,9 @@ export function registerImageCodec(codec: ImageCodec): void {
  */
 export function getImageCodec(): ImageCodec {
   if (!activeCodec) {
-    throw new DDNetError('No image backend has been registered. Import from "ddnet" or "ddnet/web" instead of internal modules.');
+    throw new DDNetError('No image backend has been registered. Import from the `ddnet` package entry instead of internal modules.', {
+      code: 'UNSUPPORTED_PLATFORM'
+    });
   }
 
   return activeCodec;

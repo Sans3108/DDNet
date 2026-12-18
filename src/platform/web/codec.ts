@@ -13,12 +13,19 @@ function createCanvas(width: number, height: number): AnyCanvas {
     return canvas;
   }
 
-  throw new DDNetError('This runtime does not provide Canvas support.');
+  throw new DDNetError('This runtime does not provide Canvas support.', {
+    code: 'UNSUPPORTED_PLATFORM'
+  });
 }
 
 function getContext2D(canvas: AnyCanvas): AnyContext2D {
   const ctx = canvas.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings) as AnyContext2D | null;
-  if (!ctx) throw new DDNetError('Could not acquire a 2D canvas context.');
+  if (!ctx) {
+    throw new DDNetError('Could not acquire a 2D canvas context.', {
+      code: 'UNSUPPORTED_PLATFORM'
+    });
+  }
+
   return ctx;
 }
 
@@ -31,7 +38,13 @@ async function canvasToPng(canvas: AnyCanvas): Promise<Uint8Array> {
     blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(encoded => {
         if (encoded) resolve(encoded);
-        else reject(new DDNetError('Failed to encode PNG image.'));
+        else {
+          reject(
+            new DDNetError('Failed to encode PNG image.', {
+              code: 'UNKNOWN'
+            })
+          );
+        }
       }, 'image/png');
     });
   }
@@ -42,13 +55,24 @@ async function canvasToPng(canvas: AnyCanvas): Promise<Uint8Array> {
 export const webImageCodec: ImageCodec = {
   async decodePng(bytes: Uint8Array): Promise<RawImage> {
     if (typeof createImageBitmap !== 'function') {
-      throw new DDNetError('This runtime does not provide createImageBitmap.');
+      throw new DDNetError('This runtime does not provide createImageBitmap.', {
+        code: 'UNSUPPORTED_PLATFORM'
+      });
     }
 
-    const bitmap = await createImageBitmap(new Blob([bytes as unknown as BlobPart], { type: 'image/png' }), {
-      premultiplyAlpha: 'none',
-      colorSpaceConversion: 'none'
-    });
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(new Blob([bytes as unknown as BlobPart], { type: 'image/png' }), {
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none'
+      });
+    } catch (error) {
+      throw new DDNetError('Failed to decode PNG image.', {
+        code: 'INVALID_RESPONSE',
+        cause: error
+      });
+    }
+
     try {
       const canvas = createCanvas(bitmap.width, bitmap.height);
       const ctx = getContext2D(canvas);
@@ -60,6 +84,12 @@ export const webImageCodec: ImageCodec = {
         height: imageData.height,
         data: new Uint8Array(imageData.data)
       };
+    } catch (error) {
+      if (error instanceof DDNetError) throw error;
+      throw new DDNetError('Failed to read decoded PNG pixels from canvas.', {
+        code: 'INVALID_RESPONSE',
+        cause: error
+      });
     } finally {
       bitmap.close();
     }
@@ -72,6 +102,14 @@ export const webImageCodec: ImageCodec = {
     imageData.data.set(image.data);
     ctx.putImageData(imageData, 0, 0);
 
-    return await canvasToPng(canvas);
+    try {
+      return await canvasToPng(canvas);
+    } catch (error) {
+      if (error instanceof DDNetError) throw error;
+      throw new DDNetError('Failed to encode PNG image.', {
+        code: 'UNKNOWN',
+        cause: error
+      });
+    }
   }
 };

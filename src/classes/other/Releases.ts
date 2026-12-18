@@ -1,7 +1,9 @@
 import { _Releases, _Schema_releases } from '../../schemas/other/releases.js';
 import { RELEASES_URL } from '../../internal/endpoints.js';
+import { wrapError } from '../../internal/errors.js';
 import { fetchCachedJson } from '../../internal/http.js';
-import { DDNetError, dePythonifyTime } from '../../util.js';
+import type { RequestOptions } from '../../options.js';
+import { dePythonifyTime } from '../../util.js';
 import { ServerType } from '../players/Servers.js';
 import { CacheManager } from './CacheManager.js';
 import { Release } from './Release.js';
@@ -45,7 +47,7 @@ export class Releases {
 
   /**
    * Create a new instance of {@link Releases} from API data.
-   * Not intended to be used, use {@link new Releases.new} instead.
+   * Not intended to be used, use {@link Releases.new} instead.
    */
   private constructor(
     /**
@@ -61,16 +63,17 @@ export class Releases {
    */
   public static async new(
     /**
-     * Wether to bypass the releases data cache.
+     * Request options.
      */
-    bypassCache = false
+    options: RequestOptions = {}
   ): Promise<Releases> {
     const data = await fetchCachedJson({
       url: RELEASES_URL,
       schema: _Schema_releases,
+      label: 'releases',
       cache: this.cache,
-      force: bypassCache,
-      errorMessage: 'An error has occurred while fetching releases from ddnet.org!'
+      force: options.force,
+      errorMessage: 'Failed to fetch releases from ddnet.org.'
     });
 
     return new this(data);
@@ -86,22 +89,21 @@ export class Releases {
     rawData: _Releases
   ): this {
     this.#rawData = rawData;
-
-    this.maps = this.#rawData.map(
-      r =>
+    this.maps = rawData.map(
+      release =>
         new Release({
-          name: r.name,
-          type: r.type,
-          releaseTimestamp: dePythonifyTime(r.release),
-          width: r.width ?? 0,
-          height: r.height ?? 0,
-          tiles: r.tiles ?? [],
-          difficulty: r.difficulty,
-          points: r.points,
-          mapper: r.mapper,
-          thumbnail: r.thumbnail,
-          web_preview: r.web_preview,
-          website: r.website
+          name: release.name,
+          type: release.type,
+          releaseTimestamp: dePythonifyTime(release.release),
+          width: release.width ?? 0,
+          height: release.height ?? 0,
+          tiles: release.tiles ?? [],
+          difficulty: release.difficulty,
+          points: release.points,
+          mapper: release.mapper,
+          thumbnail: release.thumbnail,
+          web_preview: release.web_preview,
+          website: release.website
         })
     );
 
@@ -116,14 +118,15 @@ export class Releases {
       const data = await fetchCachedJson({
         url: RELEASES_URL,
         schema: _Schema_releases,
+        label: 'releases',
         cache: Releases.cache,
         force: true,
-        errorMessage: 'An error has occurred while fetching releases from ddnet.org!'
+        errorMessage: 'Failed to fetch releases from ddnet.org.'
       });
 
       return this.populate(data);
     } catch (error) {
-      throw new DDNetError('Failed to refresh releases', error);
+      throw wrapError(error, 'Failed to refresh releases');
     }
   }
 
@@ -136,6 +139,6 @@ export class Releases {
      */
     type: ServerType
   ): Release[] {
-    return this.maps.filter(m => m.type === (type as ServerType));
+    return this.maps.filter(map => map.type === type);
   }
 }

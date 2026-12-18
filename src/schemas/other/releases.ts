@@ -7,8 +7,6 @@ import { z } from 'zod';
  *
  * @see
  * [releases.py](https://github.com/ddnet/ddnet-scripts/blob/master/servers/scripts/releases.py)
- *
- * @internal
  */
 export const _Schema_releases = z.array(
   z.object({
@@ -29,7 +27,5 @@ export const _Schema_releases = z.array(
 
 /**
  * Releases data type, inferred from {@link _Schema_releases}
- *
- * @internal
  */
 export type _Releases = z.infer<typeof _Schema_releases>;

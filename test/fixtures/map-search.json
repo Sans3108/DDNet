@@ -1,0 +1,10 @@
+[
+  { "name": "Kobra", "type": "Novice", "mapper": "Zerodin" },
+  { "name": "Kobra 2", "type": "Novice", "mapper": "Zerodin" },
+  { "name": "Kobra 3", "type": "Novice", "mapper": "Zerodin" },
+  { "name": "Kobra 4", "type": "Novice", "mapper": "Zerodin" },
+  { "name": "Kobra Solo", "type": "Solo", "mapper": "Zerodin" },
+  { "name": "Kobra 2 Solo", "type": "Solo", "mapper": "Zerodin" },
+  { "name": "Kobra 3 Solo", "type": "Solo", "mapper": "Zerodin" },
+  { "name": "Kobra 4 Solo", "type": "Solo", "mapper": "Zerodin" }
+]

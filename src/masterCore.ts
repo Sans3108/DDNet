@@ -1,9 +1,11 @@
 import { z } from 'zod';
 import { Player } from './classes/players/Player.js';
+import type { TeeSkinRenderOptions } from './classes/skins/TeeSkinUtils.js';
+import type { TeeSkin6Options } from './classes/skins/skinTypes.js';
 import { DEFAULT_MASTER_URL } from './internal/endpoints.js';
-import { fetchJson } from './internal/http.js';
-import { DDNetError } from './util.js';
-import { renderTee, TeeSkinRenderOptions } from './classes/skins/TeeSkinUtils.js';
+import { DDNetError } from './internal/errors.js';
+import { fetchJson, parseFetchedJson } from './internal/http.js';
+import type { RequestOptions } from './options.js';
 
 /**
  * Zod schema for DDRace-style master server info data. The shape is shared by
@@ -135,14 +137,18 @@ export async function makeMasterRequest(
 ): Promise<object> {
   const url = masterSrv ?? DEFAULT_MASTER_URL;
   const data = await fetchJson(url, {
-    errorMessage: 'An error has occurred while fetching servers!'
+    errorMessage: 'Failed to fetch server list from the DDNet master server.'
   });
 
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
-    throw new DDNetError('Invalid response!', data);
+    throw new DDNetError(`Invalid master server response from ${url}.`, {
+      code: 'INVALID_RESPONSE',
+      url,
+      cause: data
+    });
   }
 
-  return data as object;
+  return data;
 }
 
 /**
@@ -156,12 +162,14 @@ export async function getMasterSrvData(
    */
   masterSrv?: string
 ): Promise<MasterServerData> {
-  const data = await makeMasterRequest(masterSrv);
-  const parsed = _Schema_MasterSrv.safeParse(data);
+  const url = masterSrv ?? DEFAULT_MASTER_URL;
+  const data = await makeMasterRequest(url);
 
-  if (!parsed.success) throw new DDNetError('Failed to parse master server data.', parsed.error);
-
-  return parsed.data;
+  return parseFetchedJson(data, {
+    url,
+    schema: _Schema_MasterSrv,
+    label: 'master server'
+  });
 }
 
 /**
@@ -185,14 +193,20 @@ export interface MasterSrvFoundPlayer {
     addresses: string[];
     self: MasterServerData['servers'][number];
   };
-  toPlayer: () => Promise<Player>;
-  renderSkin: (renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>) => Promise<Uint8Array>;
+  toPlayer: (options?: RequestOptions) => Promise<Player>;
+  renderSkin: (renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>, skinOptions?: Omit<TeeSkin6Options, 'skinResource'>) => Promise<Uint8Array>;
 }
 
 /**
  * Options for {@link findPlayer}.
  */
 export interface FindPlayerOptions {
+  /**
+   * Which client field to match exactly.
+   *
+   * @default "name"
+   */
+  field?: 'name' | 'clan';
   /**
    * When true, only servers with `game_type === 'DDraceNetwork'` are searched.
    *
@@ -202,13 +216,15 @@ export interface FindPlayerOptions {
 }
 
 /**
- * Finds a player on the master server by their name or clan.
+ * Finds players on the master server by their exact name or clan.
+ *
+ * @returns Every matching client, or an empty array when none match.
  *
  * @example
  * ```ts
- * const players = await findPlayer('nameless tee');
+ * const players = await findPlayer('nameless tee', { ddraceOnly: true });
  *
- * if (players === null) {
+ * if (players.length === 0) {
  *   console.log('Player not found.');
  * } else {
  *   console.log(`Found ${players.length} player${players.length > 1 ? 's' : ''}:\n${players.map(p => `${p.server.name} | ${p.server.addresses[0]} | ${p.name} [${p.clan}]`).join('\n')}`);
@@ -221,26 +237,21 @@ export async function findPlayer(
    */
   value: string,
   /**
-   * The kind of search to use.
-   *
-   * @default "name"
-   */
-  kind: 'name' | 'clan' = 'name',
-  /**
-   * Optional search filters.
+   * Options controlling the search.
    */
   options: FindPlayerOptions = {}
-): Promise<MasterSrvFoundPlayer[] | null> {
-  if (value.length === 0) return null;
+): Promise<MasterSrvFoundPlayer[]> {
+  if (value.length === 0) return [];
 
+  const field = options.field ?? 'name';
   const foundPlayers: MasterSrvFoundPlayer[] = [];
 
-  for (const srv of (await getMasterSrvData()).servers) {
-    if (!isMasterServerInfoData(srv.info)) continue;
-    if (options.ddraceOnly && srv.info.game_type !== 'DDraceNetwork') continue;
+  for (const server of (await getMasterSrvData()).servers) {
+    if (!isMasterServerInfoData(server.info)) continue;
+    if (options.ddraceOnly && server.info.game_type !== 'DDraceNetwork') continue;
 
-    for (const client of srv.info.clients) {
-      const matches = kind === 'name' ? client.name === value : client.clan === value;
+    for (const client of server.info.clients) {
+      const matches = field === 'name' ? client.name === value : client.clan === value;
       if (!matches) continue;
 
       foundPlayers.push({
@@ -249,15 +260,18 @@ export async function findPlayer(
         skin: client.skin,
         self: client,
         server: {
-          name: srv.info.name,
-          addresses: srv.addresses,
-          self: srv
+          name: server.info.name,
+          addresses: server.addresses,
+          self: server
         },
-        toPlayer: async () => await Player.new(client.name),
-        renderSkin: async (renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>) => await renderTee(client.skin, renderOpts)
+        toPlayer: async (callOptions?: RequestOptions) => await Player.new(client.name, callOptions),
+        renderSkin: async (renderOpts?: Omit<TeeSkinRenderOptions, 'customColors'>, skinOptions?: Omit<TeeSkin6Options, 'skinResource'>) => {
+          const { renderTee } = await import('./classes/skins/TeeSkinUtils.js');
+          return await renderTee(client.skin, renderOpts, skinOptions);
+        }
       });
     }
   }
 
-  return foundPlayers.length > 0 ? foundPlayers : null;
+  return foundPlayers;
 }

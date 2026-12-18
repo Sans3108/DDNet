@@ -18,7 +18,7 @@
     "skipDefaultLibCheck": true,
     "skipLibCheck": true,
     "sourceMap": true,
-    "inlineSources": true,
+    "inlineSources": false,
     "declaration": true,
     "rootDir": "src"
   },

@@ -1,6 +1,16 @@
-import { ServerRegion, timeString } from '../../util.js';
+import type { MapRequestOptions } from '../../options.js';
+import { timeString } from '../../util.js';
 import { Map } from '../maps/Map.js';
 import { ServerType } from './Servers.js';
+
+/**
+ * Base data for player map stats.
+ */
+export interface MapStatsData {
+  mapName: string;
+  mapType: ServerType;
+  pointsReward: number;
+}
 
 /**
  * Base class representing a player's map stats.
@@ -21,26 +31,17 @@ export abstract class MapStatsBase {
    */
   public points: number;
 
-  constructor(data: { mapName: string; mapType: ServerType; pointsReward: number }) {
+  constructor(data: MapStatsData) {
     this.mapName = data.mapName;
     this.mapType = data.mapType;
     this.points = data.pointsReward;
   }
 
   /**
-   * Returns a new {@link Map} object from the {@link mapName} of this finish.
+   * Returns a new {@link Map} object from the {@link mapName} of this map stats entry.
    */
-  public async toMap(
-    /**
-     * The region to pull ranks from in the `toMap` function from the returned value. Omit for global ranks.
-     */
-    rankSource?: ServerRegion | null,
-    /**
-     * Wether to bypass the cache.
-     */
-    force = false
-  ): Promise<Map> {
-    return await Map.new(this.mapName, rankSource, force);
+  public async toMap(options: MapRequestOptions = {}): Promise<Map> {
+    return await Map.new(this.mapName, options);
   }
 }
 
@@ -58,10 +59,21 @@ export class UncompletedMapStats extends MapStatsBase {
   /**
    * Construct a new {@link UncompletedMapStats} instance.
    */
-  constructor(data: ConstructorParameters<typeof MapStatsBase>[0]) {
+  constructor(data: MapStatsData) {
     super(data);
     this.finishCount = 0;
   }
+}
+
+/**
+ * Data used to construct {@link CompletedMapStats}.
+ */
+export interface CompletedMapStatsData extends MapStatsData {
+  rank: number;
+  firstFinishTimestamp: number;
+  bestTimeSeconds: number;
+  finishCount: number;
+  teamRank?: number;
 }
 
 /**
@@ -103,15 +115,7 @@ export class CompletedMapStats extends MapStatsBase {
   /**
    * Construct a new {@link CompletedMapStats} instance.
    */
-  constructor(
-    data: ConstructorParameters<typeof MapStatsBase>[0] & {
-      rank: number;
-      firstFinishTimestamp: number;
-      bestTimeSeconds: number;
-      finishCount: number;
-      teamRank?: number;
-    }
-  ) {
+  constructor(data: CompletedMapStatsData) {
     super(data);
 
     this.placement = data.rank;
